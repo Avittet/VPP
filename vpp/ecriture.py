@@ -14,7 +14,7 @@ SYMBOLES = dict(rho=r"\rho", nu=r"\nu", pi=r"\pi", theta=r"\theta", lam=r"\lambd
                 CL_GV_REGLABLE=r"C_{L,\text{GV réglable}}", CD_GV_REGLABLE=r"C_{D,\text{GV réglable}}", CL_FOC_REGLABLE=r"C_{L,\text{foc réglable}}", CL_gv=r"C_{L,\text{gv}}",
                 CL_foc=r"C_{L,\text{foc}}", CL_spi=r"C_{L,\text{spi}}", CD_gv=r"C_{D,\text{gv}}", cl_2D=r"c_{l,\text{2D}}", CL_table=r"C_{L,\text{table}}", CD_table=r"C_{D,\text{table}}",
                 CD_profil=r"C_{D,\text{profil}}", K_HAUTEUR=r"K_{\text{hauteur}}", CD_CYLINDRE=r"C_{D,\text{cylindre}}", ENERGIE_25="E_{25}", ENERGIE_45="E_{45}", ENERGIE_75="E_{75}")
-ACCENTS = dict(derive="dérive", gite="gîte", derapage="dérapage", epaisseur="épaisseur", fleche="flèche", deviation="déviation", reglable="réglable", cote="côté",
+ACCENTS = dict(derive="dérive", gite="gîte", derapage="dérapage", epaisseur="épaisseur", fleche="flèche", deviation="déviation", reglable="réglable", symetrique="symétrique", cote="côté",
                maitre="maître", portance="portance", trainee="traînée", cisaillement="cisaillement")
 TRIGO = {"cos": r"\cos", "sin": r"\sin", "tan": r"\tan"}
 

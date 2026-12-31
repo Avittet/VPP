@@ -70,7 +70,7 @@ def yd41():
         LIVRE,
         bateau=dict(nom="YD-41", type="monocoque", masse=6500.0, gite_max=(30.0, "choix de ce VPP")),
         voiles=dict(x=(x_mat, SUPPOSE), z=HBI + 1.0, P=16.6, E=5.6, MQW=4.2, MHW=2.8, MTW=1.45, MUW=0.7, I=16.2, J=5.1, LP=5.4, z_foc=HBI, z_ecoute=(2.0, SUPPOSE),
-                    x_spi=(12.6, SUPPOSE), z_spi=(2.0, SUPPOSE), z_tete_spi=(18.0, SUPPOSE), SFL=(6.6, SUPPOSE), SHW=(8.5, SUPPOSE), S_spi=150.0, **REGLAGES),
+                    type_spi="asymétrique", x_spi=(12.6, SUPPOSE), z_spi=(2.0, SUPPOSE), z_tete_spi=(18.0, SUPPOSE), SFL=(6.6, SUPPOSE), SHW=(8.5, SUPPOSE), S_spi=150.0, **REGLAGES),
         fardage=fardage_orc(1.5, 4.2, 12.5, HBI, x_mat, 18.0, 0.12, 0.12, 16.2, 0.04, (5.6, x_mat - 2.8, 2.5)),
         coque=dict(volume=6.05, Lwl=11.9, Bwl=3.18, Tc=0.4, LCB=(6.468, EXCEL), LCF=(6.812, EXCEL), Cp=(0.56, EXCEL), Cm=(0.715, EXCEL), Aw=(26.34, EXCEL), S0=28.2, x_avant=(11.9, SUPPOSE)),
         stabilite=[dict(gite=g, GZ=GZ) for g, GZ in ((0.0, 0.0), (10.0, 0.40), (20.0, 0.73), (30.0, 0.96), (40.0, 1.10))],

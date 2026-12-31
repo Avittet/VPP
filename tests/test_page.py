@@ -413,6 +413,17 @@ def test_resultats(monkeypatch):
     assert s["poussée du vent vers l'avant (N)"] == pytest.approx(s["résistance totale de l'eau (N)"], rel=1e-3) and len(s) > 40
 
 
+def test_choix_du_spi(monkeypatch):
+    """Asymétrique d'office. Le symétrique va moins vite au vent de travers, plus vite près du vent arrière ; la case le garde dans la fiche et dans son classeur."""
+    d = LIVREES["YD-41"]()
+    symetrique = {**d, "voiles": {**d["voiles"], "type_spi": "symétrique"}}
+    assert fiche.lire(fiche.ecrire(symetrique))["voiles"]["type_spi"] == "symétrique" and not fiche.manques({**d, "voiles": {**d["voiles"], "type_spi": None}}, "spi")
+    a, s = construire(d, "spi"), construire(symetrique, "spi")
+    assert vitesse(a, 10, 110) > 1.01 * vitesse(s, 10, 110) and vitesse(s, 10, 170) > 1.01 * vitesse(a, 10, 170)
+    r = ouvrir(monkeypatch, symetrique, "Voiles", voilure="spi", TWA=150)
+    assert r["resultat"].converge and r["cases"].value["voiles"]["type_spi"] == "symétrique"
+
+
 def test_spi_et_tables(monkeypatch):
     noms = ("exemple_voiles.csv", "exemple_fardage.csv", "exemple_quille.csv", "exemple_coque.csv")
     assert ouvrir(monkeypatch, page="Voiles", voilure="spi", TWA=120)["resultat"].converge

@@ -4,7 +4,7 @@ from .appendices import CENTRE_KEUNING, WHICKER_FEHLNER, Appendice
 from .coques import REDRESSEMENT_MULTICOQUE, CoqueMonocoque, CoqueMulticoque, Equipage, Stabilite, TraineeInduite
 from .equilibre import Bateau
 from .fardage import Fardage
-from .fiche import PLACE, REELS, ErreurFiche, lire, longueur, manques
+from .fiche import PLACE, REELS, SPIS, ErreurFiche, lire, longueur, manques
 from .hydrostatique import volume_appendices
 from .reperes import DEG, RHO_EAU
 from .tables import Courbe
@@ -66,7 +66,7 @@ def construire(d, voilure="foc"):
     if manque := manques(d, voilure):
         raise ErreurFiche("Il manque : " + " ; ".join(f"{onglet}, {t}" for onglet, textes in manque.items() for t in textes) + ".")
     b, v = d["bateau"], d["voiles"]
-    voiles = Voiles(ORIGINE, contours(v, voilure), dict(reglable=_ou(v["reglable"], 0.0)))
+    voiles = Voiles(ORIGINE, contours(v, voilure), dict(reglable=_ou(v["reglable"], 0.0), symetrique=float(v["type_spi"] == SPIS[1])))
     if b["type"] == "multicoque" and voilure == "foc":
         voiles.choix["traînée induite"] = INDUITE_FERMEE                                     # au près, la valeur de l'ORC y dépasse le maximum théorique
     for nom, (_, *reste) in voiles.parts.items():

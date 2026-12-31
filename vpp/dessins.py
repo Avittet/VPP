@@ -554,10 +554,10 @@ def plan_du_bateau(d, voilure="foc", posee=None, forces=()):
 
 
 def vue_de_dessus(d, voilure="foc", posee=None):
-    """Le bateau à sa pose, ou à plat, vu de dessus ; x suit sa route ; le vent vient du haut de la figure."""
+    """Le bateau à sa pose, ou à plat, vu de dessus, comme dans S2 : x suit sa route, sous le vent est en haut, le vent vient du bas."""
     fig, posee = Figure(1, hauteur=330 if posee is None else 420), posee or pose(d)
     vue, repere = fig.vues[0], posee.route
-    vus = _vue(vue, "Vue de dessus ; x suit la route, le vent vient du haut", (0, 1), d, voilure, posee)
+    vus = _vue(vue, "Vue de dessus ; x suit la route, le vent vient du bas", (0, 1), d, voilure, posee)
     if (gv := contours(d["voiles"], voilure).get("S_gv")):
         x, y, _ = repere.point((gv[0][0], 0.0, gv[0][1]))
         vue.marque(x, y, "mât", BRUN, 9)
@@ -571,7 +571,6 @@ def vue_de_dessus(d, voilure="foc", posee=None):
         vue.marque(x, y, "centre de gravité", NUIT, 13, "cross-thin", dict(color=NUIT, width=2.5))
         vue.texte(x, y, "G", NUIT, dx=9, dy=8)
     _cadrer(vue, vus, (0.12, 0.12))
-    vue.axe_y["range"] = vue.axe_y["range"][::-1]                                          # au vent (y négatif) en haut
     return fig
 
 
@@ -887,12 +886,12 @@ def contours_lus(voiles, noms, titre):
 
 
 def bilan_vu_de_dessus(d, voilure, bateau, resultat, posee):
-    """Forces horizontales à leur point d'application, dans les axes de la route : le long de la route, elles s'annulent ; en travers aussi. Le bateau est à sa pose, dérive comprise."""
+    """Forces horizontales à leur point d'application, dans les axes de la route, sous le vent en haut : le long de la route, elles s'annulent ; en travers aussi. Le bateau est à sa pose, dérive comprise."""
     e = resultat.etat
     c, s = cos(e.derive), sin(e.derive)
     fig = Figure(hauteur=560)
     vue = fig.vues[0]
-    vue.titres("Forces vues de dessus", "x, le long de la route (m)", "y, vers sous le vent (m)", True)
+    vue.titres("Forces vues de dessus ; le vent vient du bas", "x, le long de la route (m)", "y, vers sous le vent (m)", True)
     longueur = max(coque.L if bateau.multicoque else coque.x_avant for coque, _ in bateau.coques)
     vus = _bateau(vue, (0, 1), d, voilure, posee)
     groupes = {}                                                                            # une flèche par groupe : résultante, au point moyen
@@ -932,8 +931,8 @@ def bilan_vu_de_dessus(d, voilure, bateau, resultat, posee):
     vue.trace([0.0, 1.2 * longueur * c], [0.0, -1.2 * longueur * s], NUIT, 1.0, ":", "axe du bateau")
     vue.fleche((1.1 * longueur, 0.3 * longueur), (1.3 * longueur, 0.3 * longueur), NUIT, 1.8)
     vue.texte(1.32 * longueur, 0.3 * longueur, f"route<br>{_fr(e.vitesse / NOEUD, 1)} nds", NUIT, taille=12)
-    vue.texte(1.2 * longueur * c, -1.2 * longueur * s, f"axe du bateau,<br>dérive {_fr(e.derive / DEG, 1)}°", NUIT, dy=12, taille=12)
-    vue.cadre((-0.5 * longueur, 1.5 * longueur), (max(ys) + 0.08 * longueur, min(min(ys), -0.5 * longueur) - 0.08 * longueur))      # axe retourné : le vent vient du haut
+    vue.texte(1.2 * longueur * c, -1.2 * longueur * s, f"axe du bateau,<br>dérive {_fr(e.derive / DEG, 1)}°", NUIT, dy=-12, taille=12)
+    vue.cadre((-0.5 * longueur, 1.5 * longueur), (min(min(ys), -0.5 * longueur) - 0.08 * longueur, max(ys) + 0.08 * longueur))
     return fig
 
 

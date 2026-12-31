@@ -78,6 +78,7 @@ DELFT, ORC_, FICHES = "série de Delft (Fossati, table 2.3, p. 23)", "ORC, VPP D
 # ------------------------------------------------------------------------------------------------ toutes les cases
 _GV, _FOC, _SPI, _REGLAGES = "Mât et grand-voile", "Foc", "Spi", "Réglages permis"
 FACULTATIFS = (_FOC, _SPI)
+SPIS = ("asymétrique", "symétrique")
 _CARENE, _VISQUEUX, _PLANANTE, _GZ = "Forme de la coque, sans appendices", "Frottement, forme, culot et vagues de mer", "Coque planante", "Redressement"
 _CD = "ORC, table 5.11 : coque 0,816 (0,6 à 0,7 en soufflerie, Fossati, p. 124) ; mât avec sa voile 0,4 de face et 0,6 de côté, nu 0,8, dans un fourreau 0,15 (Day 2017) ; câbles 1,0, plus 0,2 pour des barres de flèche"
 _PLACE, _DIMENSIONS, _REGLAGE, _PROFIL = "Place dans le bateau", "Dimensions", "Réglage : le VPP choisit le meilleur calage dans cette plage", "Profil"
@@ -119,7 +120,8 @@ CHAMPS = {
         z_ecoute=Champ("hauteur de l'écoute du foc au-dessus de l'eau", "m", _fois(1.0, 1.55, _v("z_foc")), f"1 à 1,55 × celle de l'amure sur 5 {FICHES}", groupe=_FOC),
         avance=Champ("avance de la tête du foc sur le mât, à cette hauteur", "m", vide="0, contre le mât", groupe=_FOC, nul=True),
         S_foc=Champ("vraie surface du foc", "m²", vide="celle du contour dessiné", groupe=_FOC),
-        x_spi=Champ("x de l'amure du spi", "m", _fois(1.0, 1.45, _L), f"1,06 à 1,44 × la flottaison sur 3 {FICHES}, bout-dehors compris", groupe=_SPI),
+        type_spi=Champ("type de spi : asymétrique, amuré dans l'axe ; symétrique, sur tangon", vide="asymétrique", groupe=_SPI, choix=SPIS),
+        x_spi=Champ("x de l'amure du spi : bout-dehors ou bout du tangon", "m", _fois(1.0, 1.45, _L), f"1,06 à 1,44 × la flottaison sur 3 {FICHES}, bout-dehors compris", groupe=_SPI),
         z_spi=Champ("hauteur de l'amure du spi au-dessus de l'eau", "m", groupe=_SPI),
         z_tete_spi=Champ("hauteur de la tête du spi au-dessus de l'eau", "m", groupe=_SPI),
         SFL=Champ("bordure du spi : longueur du bas", "m", groupe=_SPI),

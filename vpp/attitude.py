@@ -70,6 +70,8 @@ def coque_approchee(nom, y_axe, dessin, dim, forme_type, n=61):
         h, l = np.array(demie).T
         muraille, rentre = h[1:] / h[-1], np.minimum(l[1:] / l[0], 1.0)
         evase = np.maximum(l[1:] - l[0], 0) / (l.max() - l[0]) if l.max() > 1.03 * l[0] else (rentre > 0.97) * 1.0
+        milieu, large = (demi / demi.max())[:, None], np.arange(len(evase)) <= l[1:].argmax()  # 1 au maître-couple, 0 à l'étrave : les sections y sont en V, à flancs droits jusqu'au plus large
+        evase = np.where(large, milieu * evase + (1 - milieu) * h[1:] / h[1:][l[1:].argmax()], evase)
     y = np.concatenate([demi[:, None] * section, demi[:, None] * rentre + (livet - demi)[:, None] * evase], 1)
     z = np.concatenate([-creux[:, None] * SOUS + bas[:, None], bas[:, None] + (haut - bas)[:, None] * muraille], 1)
     une = np.stack(np.broadcast_arrays(x[:, None], y_axe + y, z), -1)
@@ -136,7 +138,8 @@ def silhouettes(P, vue):
             return [*map(tuple, haut), *map(tuple, bas[::-1])]
         a, b = Q.reshape(-1, 3), np.roll(Q, -1, axis=1).reshape(-1, 3)                       # de l'avant : à chaque hauteur, le point le plus à gauche et le plus à droite de toutes les sections
         niveaux = np.linspace(a[:, 2].min(), a[:, 2].max(), 61)[1:-1]
-        niveaux = np.unique([*niveaux, 0.0]) if niveaux[0] < 0 < niveaux[-1] else niveaux    # la surface de l'eau en fait partie
+        if (fond := a[:, 2].min()) < -1e-4:                                                  # la surface de l'eau en fait partie, et le bas d'une coque qui l'effleure aussi
+            niveaux = np.unique([*niveaux, 0.98 * fond, 0.5 * fond, 0.0])
         bords = [(y.min(), y.max(), h) for h in niveaux if len(y := (lambda k: a[k, 1] + (h - a[k, 2]) / (b[k, 2] - a[k, 2]) * (b[k, 1] - a[k, 1]))((a[:, 2] < h) != (b[:, 2] < h)))]
         return [(0.0, d, h) for _, d, h in bords] + [(0.0, g, h) for g, _, h in bords[::-1]]
     dehors = contour(P)

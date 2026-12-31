@@ -25,7 +25,10 @@ CL_GV_REGLABLE, CD_GV_REGLABLE = _table("grand-voile réglable", "table 5.1, p. 
 CL_FOC, CD_FOC = _table("foc", "table 5.4, p. 43, jeu « low »", _FOC,
                         (0.0, 1.0, 1.375, 1.45, 1.45, 1.25, 0.40, 0.0, -0.10), (0.05, 0.032, 0.031, 0.037, 0.25, 0.35, 0.73, 0.95, 0.90))
 CL_FOC_REGLABLE, _ = _table("foc réglable", "table 5.4, p. 43, jeu « high »", _FOC, (0.0, 1.1, 1.475, 1.5, 1.45, 1.25, 0.40, 0.0, -0.10), CD_FOC.y)
-CL_SPI, CD_SPI = _table("spi asymétrique sur bout-dehors", "table 5.8, p. 46", _SPI,
+CL_SPI_SYM, CD_SPI_SYM = _table("spi symétrique", "table 5.7, p. 46", _SPI,
+                                (-0.0236, 0.65965, 0.86143, 0.9918, 1.013, 1.0, 0.925, 0.827, 0.673, 0.391, 0.115, 0.0),
+                                (0.18194, 0.26744, 0.33721, 0.41724, 0.471, 0.511, 0.58824, 0.632, 0.662, 0.702, 0.655, 0.635))
+CL_SPI, CD_SPI = _table("spi asymétrique, amuré dans l'axe", "table 5.8, p. 46", _SPI,
                         (0.01738, 0.69825, 0.92, 1.08, 1.125, 1.13, 1.035, 0.885, 0.592, 0.24, 0.039, 0.0),
                         (0.15405, 0.235, 0.285, 0.335, 0.365, 0.4, 0.515, 0.565, 0.54, 0.42, 0.228, 0.195))
 K_HAUTEUR = Courbe((0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80), (1.0, 1.2, 1.35, 1.44, 1.45, 1.37, 1.25, 1.13, 1.02, 0.94, 0.9, 0.845, 0.81, 0.8),
@@ -36,19 +39,19 @@ _FLAT = ("", 1.0, "1 : voiles creuses ; en dessous : voiles aplaties")
 _S = ("m²", 88.8, "surface de voilure")
 _CL = ("", 1.38, "coefficient de portance")
 _VOILES = dict(S_gv=("m²", 47.5, "surface de grand-voile"), S_foc=("m²", 41.3, "surface de foc"), S_spi=("m²", 0.0, "surface de spi"),
-               reglable=("", 0.0, "0 : ni pataras ni bastaques ; 1 : gréement entièrement réglable"))
+               reglable=("", 0.0, "0 : ni pataras ni bastaques ; 1 : gréement entièrement réglable"), symetrique=("", 0.0, "0 : spi asymétrique, amuré dans l'axe ; 1 : spi symétrique, sur tangon"))
 _EMPIRIQUE = "coefficients empiriques, retouchés plusieurs fois par l'ORC pour suivre les performances des voiles réelles (dernière fois en 2016)"
 
 PORTANCE_ORC = Methode(
-    "Coefficients de portance de l'ORC", "réglée sur des voiliers réels", f"{ORC}, tables 5.1, 5.4 et 5.8, éq. 5.36 et 5.48, p. 36 à 55", _EMPIRIQUE, dict(AWA=_AWA, **_VOILES, flat=_FLAT), """
+    "Coefficients de portance de l'ORC", "réglée sur des voiliers réels", f"{ORC}, tables 5.1, 5.4, 5.7 et 5.8, éq. 5.36 et 5.48, p. 36 à 55", _EMPIRIQUE, dict(AWA=_AWA, **_VOILES, flat=_FLAT), """
     S      = S_gv + S_foc + S_spi                                          # m² ; surface de voilure
     CL_gv  = (1 - reglable)*CL_GV(AWA) + reglable*CL_GV_REGLABLE(AWA)      #    ; portance maximale de la grand-voile, table 5.1
     CL_foc = (1 - reglable)*CL_FOC(AWA) + reglable*CL_FOC_REGLABLE(AWA)    #    ; portance maximale du foc, table 5.4
-    CL_spi = CL_SPI(AWA)                                                   #    ; portance maximale du spi, table 5.8
+    CL_spi = (1 - symetrique)*CL_SPI(AWA) + symetrique*CL_SPI_SYM(AWA)     #    ; portance maximale du spi, table 5.8, ou 5.7 s'il est symétrique
     CLmax  = (S_gv*CL_gv + S_foc*CL_foc + S_spi*CL_spi) / S                #    ; moyenne pondérée par les surfaces, éq. 5.36
     CL     = flat * CLmax                                                  #    ; coefficient de portance ; choisi par le réglage des voiles, éq. 5.48
 """, "voiles bien réglées ; surface réelle de toile ; pas d'effet de masque du foc ou du spi", [("AWA", 0, 180, "AWA (degrés)"), ("flat", 0.42, 1, "flat (minimum mesuré en soufflerie)")],
-    CL_GV=CL_GV, CL_GV_REGLABLE=CL_GV_REGLABLE, CL_FOC=CL_FOC, CL_FOC_REGLABLE=CL_FOC_REGLABLE, CL_SPI=CL_SPI)
+    CL_GV=CL_GV, CL_GV_REGLABLE=CL_GV_REGLABLE, CL_FOC=CL_FOC, CL_FOC_REGLABLE=CL_FOC_REGLABLE, CL_SPI=CL_SPI, CL_SPI_SYM=CL_SPI_SYM)
 
 PROFIL_MINCE = Methode(
     "Profil mince et ligne portante", "théorie", "théorie des profils minces, ligne moyenne parabolique, et ligne portante de Prandtl (S2)",
@@ -60,19 +63,21 @@ PROFIL_MINCE = Methode(
 """, "écoulement attaché, une seule voile sans mât ; il faut connaître l'incidence et le creux, d'où son usage ici pour comparer seulement", [("incidence", -2, 10, "incidence, au-delà la voile décolle (degrés)")])
 
 PARASITE_ORC = Methode(
-    "Traînée à portance nulle de l'ORC", "réglée sur des voiliers réels", f"{ORC}, tables 5.1, 5.4 et 5.8, éq. 5.37, p. 36 à 52", _EMPIRIQUE, dict(AWA=_AWA, **_VOILES), """
-    S     = S_gv + S_foc + S_spi                                          # m² ; surface de voilure
-    CD_gv = (1 - reglable)*CD_GV(AWA) + reglable*CD_GV_REGLABLE(AWA)      #    ; grand-voile, table 5.1
-    CD0   = (S_gv*CD_gv + S_foc*CD_FOC(AWA) + S_spi*CD_SPI(AWA)) / S      #    ; coefficient de traînée à portance nulle ; frottement et décollement, moyenne pondérée, éq. 5.37
+    "Traînée à portance nulle de l'ORC", "réglée sur des voiliers réels", f"{ORC}, tables 5.1, 5.4, 5.7 et 5.8, éq. 5.37, p. 36 à 52", _EMPIRIQUE, dict(AWA=_AWA, **_VOILES), """
+    S      = S_gv + S_foc + S_spi                                         # m² ; surface de voilure
+    CD_gv  = (1 - reglable)*CD_GV(AWA) + reglable*CD_GV_REGLABLE(AWA)     #    ; grand-voile, table 5.1
+    CD_spi = (1 - symetrique)*CD_SPI(AWA) + symetrique*CD_SPI_SYM(AWA)    #    ; spi, table 5.8, ou 5.7 s'il est symétrique
+    CD0    = (S_gv*CD_gv + S_foc*CD_FOC(AWA) + S_spi*CD_spi) / S          #    ; coefficient de traînée à portance nulle ; frottement et décollement, moyenne pondérée, éq. 5.37
 """, "ne dépend pas de la portance ; l'ORC multiplie ensuite la traînée par 1,00 à 1,06 selon le flat (f_cdmult, éq. 5.47), ce qui n'est pas compté ici", [("AWA", 0, 180, "AWA (degrés)")],
-    CD_GV=CD_GV, CD_GV_REGLABLE=CD_GV_REGLABLE, CD_FOC=CD_FOC, CD_SPI=CD_SPI)
+    CD_GV=CD_GV, CD_GV_REGLABLE=CD_GV_REGLABLE, CD_FOC=CD_FOC, CD_SPI=CD_SPI, CD_SPI_SYM=CD_SPI_SYM)
 
 VISQUEUSE_ORC = Methode(
-    "Traînée visqueuse due à la portance, ORC", "réglée sur des voiliers réels", f"{ORC}, éq. 5.41, tables 5.1, 5.4 et 5.8, p. 41 à 54", _EMPIRIQUE, dict(
-        **{k: _VOILES[k] for k in ("S_gv", "S_foc", "S_spi")}, CL_gv=("", 1.35, "portance maximale de la grand-voile"), CL_foc=("", 1.45, "portance maximale du foc"), CL_spi=("", 0.0, "portance maximale du spi"),
+    "Traînée visqueuse due à la portance, ORC", "réglée sur des voiliers réels", f"{ORC}, éq. 5.41, tables 5.1, 5.4, 5.7 et 5.8, p. 41 à 54", _EMPIRIQUE, dict(
+        **{k: _VOILES[k] for k in ("S_gv", "S_foc", "S_spi", "symetrique")}, CL_gv=("", 1.35, "portance maximale de la grand-voile"), CL_foc=("", 1.45, "portance maximale du foc"), CL_spi=("", 0.0, "portance maximale du spi"),
         CLmax=("", 1.39, "portance maximale de l'ensemble"), CL=_CL), """
     S      = S_gv + S_foc + S_spi                                                                                       # m² ; surface de voilure
-    k_visq = (0.01379*S_gv*CL_gv**2 + 0.016*S_foc*CL_foc**2 + 0.02648*S_spi*CL_spi**2) / (S*max(CLmax**2, 0.001))       #    ; éq. 5.41
+    k_spi  = 0.02648 - 0.00009*symetrique                                                                               #    ; 0,02648 pour un spi asymétrique ; 0,02639 pour un symétrique
+    k_visq = (0.01379*S_gv*CL_gv**2 + 0.016*S_foc*CL_foc**2 + k_spi*S_spi*CL_spi**2) / (S*max(CLmax**2, 0.001))         #    ; éq. 5.41
     CDv    = k_visq * CL**2                                                                                             #    ; coefficient de traînée visqueuse ; la couche limite s'épaissit quand la voile porte
 """)
 
@@ -224,9 +229,9 @@ class Voiles:
     }
 
     def __init__(self, placement, contours, donnees):
-        """contours : {S_gv, S_foc ou S_spi : [(x, z), ...]}, amure en premier ; donnees : reglable. Les proportions sont mesurées sur les contours."""
+        """contours : {S_gv, S_foc ou S_spi : [(x, z), ...]}, amure en premier ; donnees : reglable, symetrique. Les proportions sont mesurées sur les contours."""
         self.placement, self.contours, self.table, self.mesures = placement, contours, None, mesurer(contours["S_gv"], contours.get("S_foc"))
-        self.donnees = {**donnees, **PROPORTIONS._calcul(**self.mesures)}
+        self.donnees = {"symetrique": 0.0, **donnees, **PROPORTIONS._calcul(**self.mesures)}
         self.parts = {n: (*aire_et_centre(p), p[0]) for n, p in contours.items()}
         self.choix = {t: c.methodes[0] for t, c in self.composantes.items()}
         if "S_spi" in contours:
@@ -264,7 +269,7 @@ class Voiles:
         """CL, CD, la part de chaque composante et la hauteur du centre de voilure, que le vrillage baisse. AWA en degrés."""
         (surfaces, (_, _, z), haut), vrillage = self.plan(ris), self.choix["vrillage"]
         baisse = vrillage(flat=flat, fraction=self.donnees["fraction"], recouvrement=self.donnees["recouvrement"])["baisse"] * (z - self.bas) if vrillage else 0.0
-        r = PORTANCE_ORC(AWA=AWA, **surfaces, reglable=self.donnees["reglable"], flat=flat)
+        r = PORTANCE_ORC(AWA=AWA, **surfaces, **{k: self.donnees[k] for k in ("reglable", "symetrique")}, flat=flat)
         connus = dict(self.donnees, **surfaces, **r, AWA=AWA, flat=flat, h_voiles=haut, z_pied=self.bas, z_centre=z - baisse)
         for t, sortie in (("traînée parasite", "CD0"), ("traînée visqueuse", "CDv"), ("traînée induite", "CDi")):
             m = self.choix[t]

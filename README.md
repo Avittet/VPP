@@ -78,7 +78,9 @@ La page ne garde rien : télécharger la fiche avant de la fermer.
 
 **Allongement.** AR = envergure² / surface. Il est calculé, puis multiplié par l'effet miroir : 2 si la coque ferme le haut de l'appendice, 1 si le haut est libre.
 
-**Vues du bateau.** Dès qu'un équilibre existe, le bateau est dessiné à sa gîte, à son assiette, à sa dérive et à sa hauteur. En bleu foncé, la partie sous l'eau de chaque coque ; en pointillé, la flottaison du bateau à plat. La fiche ne garde que trois contours de la coque : entre eux, sa forme est supposée.
+**Vues du bateau.** Dès qu'un équilibre existe, le bateau est dessiné à sa gîte, à son assiette, à sa dérive et à sa hauteur. En bleu foncé, la partie sous l'eau de chaque coque ; en pointillé, la flottaison du bateau à plat. La fiche ne garde que trois contours de la coque : entre eux, sa forme est supposée. Une vue en 3D, à faire tourner à la souris, montre le tout avec la surface de l'eau et les forces ; les voiles y sont plates et dans l'axe.
+
+Toutes les vues suivent le repère de S2 : x vers l'avant, y vers sous le vent, z vers le haut, bateau amures à tribord. Vu de dessus, sous le vent est donc en haut et le vent vient du bas ; vu de l'avant, sous le vent est à droite.
 
 Sur les figures : la molette zoome, glisser déplace, double-clic revient à la vue entière, et la valeur s'affiche au passage de la souris.
 
@@ -154,7 +156,7 @@ Une formule n'est écrite qu'une fois, dans un objet `Methode` : ses entrées av
 | `vpp/plan_voilure.py` | lecture d'un plan de voilure, DXF ou STL |
 | `vpp/tables.py` | lecture des tables CSV |
 | `vpp/affichage.py`, `dessins.py` | tableaux, formules et figures de la page |
-| `vpp/attitude.py` | le bateau dessiné à son attitude : coque entre ses trois contours, niveau de l'eau, partie immergée ; sans effet sur le calcul |
+| `vpp/attitude.py`, `vue_3d.py` | le bateau dessiné à son attitude : coque entre ses trois contours, niveau de l'eau, partie immergée ; sa vue en 3D ; sans effet sur le calcul |
 | `public/` | bateaux livrés et tables d'exemple |
 | `tests/` | contrôles ; dans `tests/outils/`, `creer_fiches.py` refait les bateaux livrés et `ligne_portante.py` les courbes de la traînée induite |
 | `.github/workflows/page.yml` | à chaque changement, GitHub refait la page et rejoue les contrôles |
@@ -166,7 +168,7 @@ Un classeur Excel, une feuille par sujet : bateau, voiles, fardage, coque ou coq
 Axes, bateau droit : x vers l'avant depuis le tableau arrière, y vers sous le vent, z vers le haut depuis la flottaison. La gîte et la dérive s'ajoutent ensuite.
 
 - **Origine d'un appendice** : son bord d'attaque, là où il sort de la coque. **cant** : positif quand le bas part vers le vent ; 90° donne un foil horizontal. **rake** : positif quand le bas part vers l'avant. **calage** : positif quand le bord d'attaque part vers le vent, autour de l'axe de l'appendice.
-- **Voiles** : P, E et les largeurs, I, J et LP. Le VPP dessine les contours et y mesure la surface, le centre et les proportions qui donnent la hauteur effective. Le creux et l'incidence ne sont pas demandés : les coefficients de l'ORC valent pour des voiles bien réglées.
+- **Voiles** : P, E et les largeurs, I, J et LP ; pour un spi, son type : asymétrique, amuré dans l'axe, ou symétrique, sur tangon. Le VPP dessine les contours et y mesure la surface, le centre et les proportions qui donnent la hauteur effective. Le creux et l'incidence ne sont pas demandés : les coefficients de l'ORC valent pour des voiles bien réglées.
 - **Fardage** : pour chaque élément, une hauteur, une largeur vue de face, une longueur vue de côté et deux coefficients, comme dans la table de l'ORC.
 - **Centre de gravité** : sa hauteur au-dessus de l'eau, et son x depuis le tableau arrière, qui donne l'assiette à l'arrêt ; sans x, il est au-dessus du centre de carène. Une courbe de redressement tirée d'une 3D est tracée pour un centre de gravité à la flottaison ; le VPP la corrige.
 - **Équipage** : sa masse est déjà dans celle du bateau ; seule sa place au rappel est donnée.
@@ -212,6 +214,7 @@ Méthodes par défaut. Aucun réglage n'a été ajusté pour s'approcher de ces 
 | Catamaran volant inventé, foils sous le vent ou des deux côtés | les six sommes sont nulles ; pas de référence publiée pour ses vitesses |
 | Assiette : coque de Wigley vraiment inclinée de 1° en 3D ; six équations refaites sans le module des repères, trois bateaux | 2 % ; 0,2 % du poids × 1 m |
 | Coque lue en 3D : Wigley (formules exactes) ; Sysser 1 de Delft (calcul exact du cours) | 0,3 % ; surface de flottaison identique, bras de redressement à 1 % |
+| Vue en 3D contre les vues de dessus, de côté et de l'avant, quatre bateaux ; coque dessinée contre une 3D gîtée jusqu'à 30° | 1 % de la longueur ; 2 cm |
 | Plan de voilure : les voiles des bateaux livrés, dessinées en DXF puis relues ; voiles creuses en STL | 1 cm ; 1 % |
 
 **Les autres bateaux de la base.** Leur forme de coque, leur quille et leur fardage ne sont pas publiés : ils sont estimés par une seule règle, sans réglage par bateau. L'écart mêle donc celui du VPP et celui de l'estimation ; pour le J/80, l'estimation seule ajoute 5 % ; pour le First 36, moins de 1 %.

@@ -16,7 +16,7 @@ from vpp.fiche import CHAMPS
 from vpp.frottement import APPENDICE_ORC, FORME_HOERNER, FORME_ORC, HUGHES_1954, ITTC_1957, LOI_DU_MUR, LOI_EN_PUISSANCE, RUGOSITE
 from vpp.methode import Methode
 from vpp.reperes import G, NOEUD, NU_EAU
-from vpp.voiles import INDUITE_FERMEE, INDUITE_ORC, INDUITE_OUVERTE, K_OUVERT, PROPORTIONS, contours, mesurer
+from vpp.voiles import INDUITE_FERMEE, INDUITE_ORC, INDUITE_OUVERTE, K_OUVERT, PARASITE_ORC, PORTANCE_ORC, PROPORTIONS, VISQUEUSE_ORC, contours, mesurer
 
 METHODES = list({id(m): m for module in (vent, voiles, fardage, frottement, appendices, coques) for m in vars(module).values() if isinstance(m, Methode)}.values())
 YD41 = dict(volume=6.3, Lwl=11.9, Bwl=3.18, Tc=0.4, LCB=6.468, LCF=6.812, Cp=0.56, Cm=0.715, Aw=26.34)
@@ -159,6 +159,16 @@ def test_trainee_induite_plafonnee():
         assert c[False] > c[True] >= INDUITE_ORC(**{k: w[k] for k in INDUITE_ORC.entrees})["CDi"] * (1 - 1e-9)
     choquees = {**v, "z_pied": 2.1, "z_centre": 10.0, "AWA": 120.0}
     assert INDUITE_FERMEE(**choquees)["CDi"] == pytest.approx(INDUITE_ORC(**{k: choquees[k] for k in INDUITE_ORC.entrees})["CDi"])
+
+
+def test_spi_symetrique_et_asymetrique():
+    """ORC, tables 5.7 et 5.8 : un spi seul redonne sa table ; l'asymétrique porte plus vers 75° d'AWA, le symétrique freine plus plein vent arrière, où la traînée pousse le bateau."""
+    seul = dict(S_gv=0.0, S_foc=0.0, S_spi=100.0, reglable=0.0)
+    lu = lambda AWA, s: (PORTANCE_ORC(AWA=AWA, flat=1.0, symetrique=s, **seul)["CL"], PARASITE_ORC(AWA=AWA, symetrique=s, **seul)["CD0"])
+    assert [lu(a, 1.0) for a in (28, 75, 100, 180)] == [pytest.approx(v) for v in ((-0.0236, 0.18194), (1.0, 0.511), (0.925, 0.58824), (0.0, 0.635))]
+    assert [lu(a, 0.0) for a in (28, 75, 100, 180)] == [pytest.approx(v) for v in ((0.01738, 0.15405), (1.13, 0.4), (1.035, 0.515), (0.0, 0.195))]
+    visqueuse = lambda s: VISQUEUSE_ORC(S_gv=0.0, S_foc=0.0, S_spi=100.0, symetrique=s, CL_gv=1.0, CL_foc=1.0, CL_spi=1.0, CLmax=1.0, CL=1.0)["CDv"]
+    assert (visqueuse(0.0), visqueuse(1.0)) == pytest.approx((0.02648, 0.02639))
 
 
 # ------------------------------------------------------------------------------------------------ appendices

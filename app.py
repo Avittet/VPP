@@ -17,6 +17,7 @@ def _():
     import marimo as mo
 
     from vpp import affichage, dessins, fiche, hydrostatique, plan_voilure
+    from vpp.vue_3d import vue_3d
     from vpp.bateau import construire, ordres_de_grandeur
     from vpp.equilibre import resoudre, sorties
     from vpp.reperes import DEG, NOEUD
@@ -25,7 +26,7 @@ def _():
     def fr(v, n=1):
         """Nombre à la française, n décimales."""
         return f"{v:.{n}f}".replace(".", ",").replace("-", "−")
-    return DEG, NOEUD, Path, affichage, construire, dessins, fiche, fr, hydrostatique, lire_csv, mo, ordres_de_grandeur, os, plan_voilure, resoudre, sorties, sys
+    return DEG, NOEUD, Path, affichage, construire, dessins, fiche, fr, hydrostatique, lire_csv, mo, ordres_de_grandeur, os, plan_voilure, resoudre, sorties, sys, vue_3d
 
 
 @app.cell(hide_code=True)
@@ -163,7 +164,7 @@ def _(mo, molette_ui, page_ui):
 
 
 @app.cell(hide_code=True)
-def _(affichage, bateau, cases, changer, charger, dessins, dire, donnees, fiche, fiches, get_avant, mo, molette_ui, ordres_de_grandeur, page_ui, resultat, voilure_ui):
+def _(affichage, bateau, cases, changer, charger, dessins, dire, donnees, fiche, fiches, get_avant, mo, molette_ui, ordres_de_grandeur, page_ui, resultat, voilure_ui, vue_3d):
     mo.stop(page_ui.value != "Bateau")
 
     def _ouvrir(fichiers):
@@ -193,7 +194,8 @@ Le cant est positif quand le bas part vers le vent, le rake quand le bas part ve
         affichage.places(cases, donnees),
         dessins.vue_de_dessus(donnees, voilure_ui.value, _pose).html(molette_ui.value),
         dessins.plan_du_bateau(donnees, voilure_ui.value, _pose).html(molette_ui.value),
-        mo.md("<small>Dessin à l'échelle, tiré des cases, à la gîte, à l'assiette, à la dérive et à la hauteur de l'équilibre. En bleu foncé : la partie sous l'eau ; en pointillé : la flottaison du bateau à plat. La fiche ne garde que trois contours de la coque : sa forme entre eux est approchée. Points bleus : origines des repères ; G : centre de gravité. Pont, roof, nacelle, cockpit et tige qui porte un safran sont indicatifs, sans effet sur le calcul.</small>"),
+        vue_3d(donnees, voilure_ui.value, _pose).html(molette_ui.value),
+        mo.md("<small>Dessin à l'échelle, tiré des cases, à la gîte, à l'assiette, à la dérive et à la hauteur de l'équilibre. En bleu foncé : la partie sous l'eau ; en pointillé : la flottaison du bateau à plat. La fiche ne garde que trois contours de la coque : sa forme entre eux est approchée. En 3D, les voiles sont plates et dans l'axe : leur creux et leur réglage ne sont pas connus. Points bleus : origines des repères ; G : centre de gravité. Pont, roof, nacelle, cockpit et tige qui porte un safran sont indicatifs, sans effet sur le calcul.</small>"),
         mo.md("### Équipage\nSa masse est déjà comptée dans celle du bateau, dans l'axe. Donne ici sa place au rappel : le VPP choisit ensuite s'il y reste ou s'il rentre."),
         affichage.grille("equipage", cases["equipage"], donnees, retirer_equipage), ajouter_equipage,
     ], gap=1)
@@ -400,7 +402,7 @@ def _(affichage, ajouts, avant_ui, bateau, cases, dessins, donnees, element, err
 
 
 @app.cell(hide_code=True)
-def _(affichage, bateau, dessins, donnees, fr, mo, molette_ui, page_ui, resultat, voilure_ui):
+def _(affichage, bateau, dessins, donnees, fr, mo, molette_ui, page_ui, resultat, voilure_ui, vue_3d):
     mo.stop(page_ui.value != "Équilibre" or resultat is None)
     _pose = dessins.pose(donnees, bateau, resultat)
     _colonnes = {"Fx (N)": "Fx", "Fy (N)": "Fy", "Fz (N)": "Fz", "Mx en O (N·m)": "Mx", "My en O (N·m)": "My", "Mz en O (N·m)": "Mz"}
@@ -410,7 +412,8 @@ def _(affichage, bateau, dessins, donnees, fr, mo, molette_ui, page_ui, resultat
         mo.md("## Équilibre\nChaque élément donne une force et un moment. Le VPP les ramène au même point O et cherche la vitesse, la dérive, la gîte, l'assiette et la barre qui annulent leur somme."),
         dessins.bilan_vu_de_dessus(donnees, voilure_ui.value, bateau, resultat, _pose).html(molette_ui.value),
         *([dessins.plan_du_bateau(donnees, voilure_ui.value, _pose, dessins.forces_du_bateau(bateau, resultat)).html(molette_ui.value)] if bateau.foils else []),
-        mo.md("<small>Le bateau est dessiné à la gîte, à l'assiette, à la dérive et à la hauteur trouvées. En bleu foncé : la partie sous l'eau ; en pointillé : la flottaison du bateau à plat. Forme approchée, tirée des trois contours de la coque.</small>"),
+        vue_3d(donnees, voilure_ui.value, _pose, dessins.forces_du_bateau(bateau, resultat)).html(molette_ui.value),
+        mo.md("<small>Le bateau est dessiné à la gîte, à l'assiette, à la dérive et à la hauteur trouvées. En bleu foncé : la partie sous l'eau ; en pointillé : la flottaison du bateau à plat. Forme approchée, tirée des trois contours de la coque. En 3D, les voiles sont plates et dans l'axe : leur creux et leur réglage ne sont pas connus.</small>"),
         affichage.tableau(_lignes),
         mo.md("""
 **Axes de la route** : x vers l'avant le long de la vitesse, y horizontal vers sous le vent, z vers le haut. **O** : au tableau arrière, dans l'axe, à la flottaison.
