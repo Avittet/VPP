@@ -16,7 +16,7 @@ from vpp.fiche import CHAMPS
 from vpp.frottement import APPENDICE_ORC, FORME_HOERNER, FORME_ORC, HUGHES_1954, ITTC_1957, LOI_DU_MUR, LOI_EN_PUISSANCE, RUGOSITE
 from vpp.methode import Methode
 from vpp.reperes import G, NOEUD, NU_EAU
-from vpp.voiles import C_VIDE, INDUITE_ORC, INDUITE_VIDE, K_VIDE, PROPORTIONS, Z_VIDE, contours, mesurer
+from vpp.voiles import INDUITE_FERMEE, INDUITE_ORC, INDUITE_OUVERTE, K_OUVERT, PROPORTIONS, contours, mesurer
 
 METHODES = list({id(m): m for module in (vent, voiles, fardage, frottement, appendices, coques) for m in vars(module).values() if isinstance(m, Methode)}.values())
 YD41 = dict(volume=6.3, Lwl=11.9, Bwl=3.18, Tc=0.4, LCB=6.468, LCF=6.812, Cp=0.56, Cm=0.715, Aw=26.34)
@@ -127,27 +127,38 @@ def test_proportions_mesurees_sur_le_contour():
 
 
 def test_plafond_de_la_hauteur_effective():
-    """Sans vide sous les voiles : √2 × leur hauteur, centre à 4/(3π) ; avec un vide : solution exacte de deux plaques alignées, par les intégrales elliptiques, à 0,6 % près. Les trois courbes sont celles que refait tests/outils/ligne_portante.py."""
+    """Voiles posées sur l'eau : √2 × leur hauteur, centre à 4/(3π). Air libre dessous : solution exacte de deux plaques alignées, par les intégrales elliptiques. Boîte très large : elle fait miroir, on retrouve √2 au-dessus d'elle."""
     from scipy.special import ellipe, ellipk
-    assert (K_VIDE(0), Z_VIDE(0)) == pytest.approx((sqrt(2), 4 / (3 * pi)), rel=1e-3)
-    for v in ligne_portante.VIDES:
-        assert K_VIDE(v) == pytest.approx(2 * sqrt((1 + v**2) / 2 - ellipe(1 - v**2) / ellipk(1 - v**2)), rel=6e-3)
-    for v, *refaites in zip((0, 0.01, 0.1), *ligne_portante.courbes((0, 0.01, 0.1))):
-        assert refaites == pytest.approx([c(v) for c in (K_VIDE, Z_VIDE, C_VIDE)], rel=1e-3)
+    minimum = ligne_portante.minimum
+    assert minimum(0) == pytest.approx((sqrt(2), 4 / (3 * pi)), rel=1e-4)
+    for v in ligne_portante.OUVERT[1:]:
+        exact = 2 * sqrt((1 + v**2) / 2 - ellipe(1 - v**2) / ellipk(1 - v**2))
+        assert (minimum(v, ferme=False)[0], K_OUVERT(v)) == pytest.approx((exact, exact), rel=1e-4)
+    K, Z = minimum(0.09, largeur=8.0, n=60)
+    assert (K, Z) == pytest.approx((sqrt(2) * 0.91, 0.09 + 0.91 * 4 / (3 * pi)), rel=3e-3)
 
 
-def test_trainee_induite_avec_le_reflet_du_pont():
-    """La formule de la page égale la ligne portante refaite pour ce vide et ce centre de voilure ; elle ne dépasse jamais la hauteur effective de l'ORC."""
-    v = {**INDUITE_VIDE.exemple(), "AWA": 25.0, "h_voiles": 24.0, "z_pied": 4.0}
-    for jour, z_centre in ((0.0, 12.5), (0.0, 10.0), (0.4, 12.0), (2.0, 11.0), (4.0, 12.0)):
-        H = 20 + jour
-        h = H * ligne_portante.minimum(jour / H, (z_centre - 4 + jour) / H)[0]
-        r = INDUITE_VIDE(**{**v, "jour": jour, "z_centre": z_centre})
-        assert r["h_max"] == pytest.approx(h, rel=0.01) and r["h_max"] < sqrt(2) * H and r["CDi"] == pytest.approx(v["CL"] ** 2 * v["S"] / (pi * min(h, r["h_orc"]) ** 2), rel=0.02)
-        orc = INDUITE_ORC(**{k: {**v, "jour": jour, "z_centre": z_centre}[k] for k in INDUITE_ORC.entrees})
-        assert r["CDi"] >= orc["CDi"] * (1 - 1e-9)
-    ouvert = {**v, "jour": 0.0, "z_centre": 12.5, "AWA": 120.0}                              # voiles choquées : l'ORC est la plus petite, elle décide
-    assert INDUITE_VIDE(**ouvert)["CDi"] == pytest.approx(INDUITE_ORC(**{k: ouvert[k] for k in INDUITE_ORC.entrees})["CDi"])
+def test_courbes_de_la_trainee_induite_a_jour():
+    """Les six courbes de vpp/voiles.py sont celles que refait tests/outils/ligne_portante.py ; la largeur du bateau compte peu."""
+    for m, pieds, ferme in ((INDUITE_FERMEE, ligne_portante.FERME, True), (INDUITE_OUVERTE, ligne_portante.OUVERT, False)):
+        for (nom, courbe), refaite in zip(sorted(((n, c) for n, c in m.tables.items() if n != "K_HAUTEUR"), key=lambda t: "KZC".index(t[0][0])), ligne_portante.courbes(pieds, ferme)):
+            assert [courbe(p) for p in pieds] == pytest.approx(refaite, rel=1e-3), nom
+    assert [ligne_portante.minimum(0.09, 0.41, largeur=l)[0] for l in (0.2, 0.5)] == pytest.approx([ligne_portante.minimum(0.09, 0.41)[0]] * 2, rel=7e-3)
+
+
+def test_trainee_induite_plafonnee():
+    """La formule de la page égale la ligne portante refaite pour ce pied et ce centre de voilure ; elle ne dépasse jamais la hauteur effective de l'ORC, qui décide quand on choque les voiles. L'air libre coûte plus cher."""
+    v = {**INDUITE_FERMEE.exemple(), "AWA": 25.0, "h_voiles": 24.0}
+    for z_pied, z_centre in ((1.2, 10.0), (2.1, 9.5), (2.1, 11.5), (4.0, 11.0)):
+        w, c = {**v, "z_pied": z_pied, "z_centre": z_centre}, {}
+        for m, ferme in ((INDUITE_FERMEE, True), (INDUITE_OUVERTE, False)):
+            h = 24 * ligne_portante.minimum(z_pied / 24, z_centre / 24, ferme)[0]
+            r = m(**w)
+            assert r["h_max"] == pytest.approx(h, rel=4e-3) and r["CDi"] == pytest.approx(v["CL"] ** 2 * v["S"] / (pi * min(h, r["h_orc"]) ** 2), rel=8e-3)
+            c[ferme] = r["CDi"]
+        assert c[False] > c[True] >= INDUITE_ORC(**{k: w[k] for k in INDUITE_ORC.entrees})["CDi"] * (1 - 1e-9)
+    choquees = {**v, "z_pied": 2.1, "z_centre": 10.0, "AWA": 120.0}
+    assert INDUITE_FERMEE(**choquees)["CDi"] == pytest.approx(INDUITE_ORC(**{k: choquees[k] for k in INDUITE_ORC.entrees})["CDi"])
 
 
 # ------------------------------------------------------------------------------------------------ appendices

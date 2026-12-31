@@ -111,7 +111,6 @@ CHAMPS = {
         MUW=Champ("largeur aux sept huitièmes", "m", _fois(0.12, 0.21, _v("E")), f"0,12 à 0,21 × E sur 3 {FICHES}, sans têtière large", "chute droite", _GV),
         MHB=Champ("largeur de la têtière, en haut", "m", _fois(0, 0.46, _v("E")), "0 pour une voile pointue ; 0,36 × E sur le Gunboat 48, 0,46 dans S2", "0, voile pointue", _GV, nul=True),
         quete=Champ("inclinaison du mât vers l'arrière", "°", (0, 11), "0 : mât vertical ; 11° : Laser", "0", _GV, signe=True),
-        jour=Champ("vide sous les voiles, entre leur pied et ce qui arrête l'air : pont, nacelle ou filet", "m", vide="0 : elles ferment le passage", groupe=_GV, nul=True),
         S_gv=Champ("vraie surface de la grand-voile", "m²", vide="celle du contour dessiné", groupe=_GV),
         I=Champ("hauteur I du foc, de son amure à sa tête", "m", _fois(0.84, 1.05, _v("P")), f"0,84 à 1,05 × P sur 7 {REELS}", groupe=_FOC),
         J=Champ("base J : du mât à l'amure du foc", "m", _fois(0.28, 0.40, _v("I")), f"0,28 à 0,40 × I sur 7 {REELS}", groupe=_FOC),
@@ -198,6 +197,7 @@ CHAMPS = {
 BULBE = dict(c_haut="longueur", b="hauteur", epaisseur="largeur / longueur")            # un bulbe n'a que ces dimensions
 EMBASE = dict(c_haut="longueur de l'embase, dans le sens de l'eau", b="hauteur de l'embase, de la coque à l'axe de l'hélice", epaisseur="épaisseur / longueur de l'embase")
 DEPLACEES = {("coque", "lcg"): ("bateau", "x_G")}                                        # cases des premières fiches, rangées ailleurs depuis
+RETIREES = {("voiles", "jour")}                                          # case d'une ancienne version : une fiche qui l'a encore se lit, sans elle
 UNIQUES, LISTES = ("bateau", "voiles", "coque", "coques"), ("fardage", "appendices", "equipage", "stabilite", "charges")
 ONGLETS = dict(bateau="Bateau", equipage="Bateau", voiles="Voiles", fardage="Fardage", appendices="Appendices", coque="Coques", coques="Coques", stabilite="Coques", charges="Coques")
 CHANGE = "changé dans la page"
@@ -416,6 +416,8 @@ def lire(source):
         if f in UNIQUES:
             for n, l in lignes(f, "grandeur"):
                 if l["grandeur"] is None:
+                    continue
+                if (f, _code(l["grandeur"])) in RETIREES:
                     continue
                 g, k = DEPLACEES.get((f, _code(l["grandeur"])), (f, _code(l["grandeur"])))
                 if k not in CHAMPS[g]:

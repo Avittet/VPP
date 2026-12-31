@@ -179,6 +179,7 @@ def _(affichage, bateau, cases, changer, charger, dessins, dire, donnees, fiche,
     annuler = mo.ui.button(label="Revenir au bateau d'avant", disabled=get_avant() is None, on_click=lambda _: charger(get_avant()))
     ajouter_equipage = mo.ui.button(label="＋ équipage", kind="success", on_click=lambda _: changer(equipage=[*donnees["equipage"], fiche.ligne_vierge("equipage", nom=fiche.nom_libre("équipage", donnees["equipage"]))]))
     retirer_equipage = [mo.ui.button(label="✕", tooltip="retirer", on_click=lambda _, i=i: changer(equipage=[l for k, l in enumerate(donnees["equipage"]) if k != i])) for i in range(len(donnees["equipage"]))]
+    _pose = dessins.pose(donnees, bateau, resultat)
     mo.vstack([
         mo.hstack([mo.md("**Partir de**"), *boutons.values()], justify="start", align="center", gap=0.6, wrap=True),
         mo.hstack([fiche_ui, mo.download(data=lambda: fiche.ecrire(donnees), filename=f"{donnees['bateau']['nom'] or 'mon bateau'}.xlsx", mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", label="Télécharger la fiche"), annuler], justify="start", align="center", gap=1, wrap=True),
@@ -190,9 +191,9 @@ def _(affichage, bateau, cases, changer, charger, dessins, dire, donnees, fiche,
 Bateau droit : x vers l'avant depuis le tableau arrière, y vers sous le vent, z vers le haut depuis la flottaison. Origine d'un appendice : son bord d'attaque, là où il sort de la coque ; d'un élément de fardage : son centre.
 Le cant est positif quand le bas part vers le vent, le rake quand le bas part vers l'avant, le calage quand le bord d'attaque part vers le vent. Un foil horizontal a donc un cant de 90°, et son origine est à son bout sous le vent : y = la moitié de son envergure s'il est dans l'axe. Les dimensions se changent dans l'onglet de chaque élément."""),
         affichage.places(cases, donnees),
-        dessins.vue_de_dessus(donnees, voilure_ui.value).html(molette_ui.value),
-        dessins.plan_du_bateau(donnees, voilure_ui.value, resultat and resultat.etat).html(molette_ui.value),
-        mo.md("<small>Dessin à l'échelle, tiré des cases ; vues de côté et de l'avant à la gîte, à l'assiette et, en vol, à l'altitude de l'équilibre. Points bleus : origines des repères ; G : centre de gravité. Pont, roof, nacelle, cockpit et tige qui porte un safran sont indicatifs, sans effet sur le calcul.</small>"),
+        dessins.vue_de_dessus(donnees, voilure_ui.value, _pose).html(molette_ui.value),
+        dessins.plan_du_bateau(donnees, voilure_ui.value, _pose).html(molette_ui.value),
+        mo.md("<small>Dessin à l'échelle, tiré des cases, à la gîte, à l'assiette, à la dérive et à la hauteur de l'équilibre. En bleu foncé : la partie sous l'eau ; en pointillé : la flottaison du bateau à plat. La fiche ne garde que trois contours de la coque : sa forme entre eux est approchée. Points bleus : origines des repères ; G : centre de gravité. Pont, roof, nacelle, cockpit et tige qui porte un safran sont indicatifs, sans effet sur le calcul.</small>"),
         mo.md("### Équipage\nSa masse est déjà comptée dans celle du bateau, dans l'axe. Donne ici sa place au rappel : le VPP choisit ensuite s'il y reste ou s'il rentre."),
         affichage.grille("equipage", cases["equipage"], donnees, retirer_equipage), ajouter_equipage,
     ], gap=1)
@@ -401,13 +402,15 @@ def _(affichage, ajouts, avant_ui, bateau, cases, dessins, donnees, element, err
 @app.cell(hide_code=True)
 def _(affichage, bateau, dessins, donnees, fr, mo, molette_ui, page_ui, resultat, voilure_ui):
     mo.stop(page_ui.value != "Équilibre" or resultat is None)
+    _pose = dessins.pose(donnees, bateau, resultat)
     _colonnes = {"Fx (N)": "Fx", "Fy (N)": "Fy", "Fz (N)": "Fz", "Mx en O (N·m)": "Mx", "My en O (N·m)": "My", "Mz en O (N·m)": "Mz"}
     _lignes = [{"Élément": nom, **{c: fr(round(sum(getattr(t.en(), q) for t in ts)), 0) for c, q in _colonnes.items()}} for nom, (ts, _) in resultat.efforts.items()]
     _lignes.append({"Élément": "Somme", **{c: fr(round(getattr(resultat.total, q)), 0) for c, q in _colonnes.items()}})
     mo.vstack([
         mo.md("## Équilibre\nChaque élément donne une force et un moment. Le VPP les ramène au même point O et cherche la vitesse, la dérive, la gîte, l'assiette et la barre qui annulent leur somme."),
-        dessins.bilan_vu_de_dessus(bateau, resultat).html(molette_ui.value),
-        *([dessins.plan_du_bateau(donnees, voilure_ui.value, resultat.etat, dessins.forces_du_bateau(bateau, resultat)).html(molette_ui.value)] if bateau.foils else []),
+        dessins.bilan_vu_de_dessus(donnees, voilure_ui.value, bateau, resultat, _pose).html(molette_ui.value),
+        *([dessins.plan_du_bateau(donnees, voilure_ui.value, _pose, dessins.forces_du_bateau(bateau, resultat)).html(molette_ui.value)] if bateau.foils else []),
+        mo.md("<small>Le bateau est dessiné à la gîte, à l'assiette, à la dérive et à la hauteur trouvées. En bleu foncé : la partie sous l'eau ; en pointillé : la flottaison du bateau à plat. Forme approchée, tirée des trois contours de la coque.</small>"),
         affichage.tableau(_lignes),
         mo.md("""
 **Axes de la route** : x vers l'avant le long de la vitesse, y horizontal vers sous le vent, z vers le haut. **O** : au tableau arrière, dans l'axe, à la flottaison.

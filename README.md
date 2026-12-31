@@ -39,7 +39,7 @@ La version de marimo est fixée : les figures interactives s'appuient sur un com
 |---|---|
 | Bateau | nom, type, masse, place de chaque élément ; vues de dessus, de côté et de l'avant ; nouveau bateau, fiche à charger ou à télécharger |
 | Voiles, Fardage, Appendices, Coques | les dimensions, à remplir dans des cases, avec un dessin qui suit ; chaque part de l'effort, avec un menu pour changer sa méthode ; puis toutes les formules |
-| Équilibre | les six équations : forces et moments de chaque élément, et la liste de tout ce qui est compté ou non |
+| Équilibre | le bateau à l'attitude trouvée, avec ses forces et sa partie sous l'eau ; les six équations : forces et moments de chaque élément, et la liste de tout ce qui est compté ou non |
 | Résultats | quatre figures selon le TWA, une courbe par TWS ; un menu donne toutes les sorties ; polaire de vitesse ; tout se télécharge en CSV |
 
 ## Construire un bateau
@@ -78,6 +78,8 @@ La page ne garde rien : télécharger la fiche avant de la fermer.
 
 **Allongement.** AR = envergure² / surface. Il est calculé, puis multiplié par l'effet miroir : 2 si la coque ferme le haut de l'appendice, 1 si le haut est libre.
 
+**Vues du bateau.** Dès qu'un équilibre existe, le bateau est dessiné à sa gîte, à son assiette, à sa dérive et à sa hauteur. En bleu foncé, la partie sous l'eau de chaque coque ; en pointillé, la flottaison du bateau à plat. La fiche ne garde que trois contours de la coque : entre eux, sa forme est supposée.
+
 Sur les figures : la molette zoome, glisser déplace, double-clic revient à la vue entière, et la valeur s'affiche au passage de la souris.
 
 ## Les méthodes, par type
@@ -87,7 +89,7 @@ Pour chacune, la page donne la source, la façon dont elle a été obtenue, ses 
 | Type | Méthodes |
 |---|---|
 | Voiles, portance et traînées | **coefficients de l'ORC**, vrillage ; profil mince et ligne portante pour comparer |
-| Voiles, traînée induite | hauteur effective de l'ORC (**monocoque**, et **tous sous spi**) ; la même, **plafonnée par la théorie** (**multicoque**) : reflet des voiles dans le pont, hauteur du centre de voilure, vide sous les voiles si la case est remplie |
+| Voiles, traînée induite | hauteur effective de l'ORC (**monocoque**, et **tous sous spi**) ; la même, **plafonnée par la théorie** (**multicoque**) : reflet des voiles dans la surface de l'eau, hauteur du centre de voilure, coques et nacelle fermées ; air libre sous les voiles, au choix, pour le cas le plus défavorable |
 | Fardage | **table 5.11 de l'ORC**, élément par élément ; cylindre selon Reynolds pour comparer |
 | Frottement | **ITTC 1957** (coques), **ORC** (appendices), Hughes 1954, Faltinsen éq. 2.61 et éq. 2.66 |
 | Rugosité | White, d'après Faltinsen éq. 2.79 ; comptée dès que sa case est remplie, pour la coque et pour chaque appendice |
@@ -152,6 +154,7 @@ Une formule n'est écrite qu'une fois, dans un objet `Methode` : ses entrées av
 | `vpp/plan_voilure.py` | lecture d'un plan de voilure, DXF ou STL |
 | `vpp/tables.py` | lecture des tables CSV |
 | `vpp/affichage.py`, `dessins.py` | tableaux, formules et figures de la page |
+| `vpp/attitude.py` | le bateau dessiné à son attitude : coque entre ses trois contours, niveau de l'eau, partie immergée ; sans effet sur le calcul |
 | `public/` | bateaux livrés et tables d'exemple |
 | `tests/` | contrôles ; dans `tests/outils/`, `creer_fiches.py` refait les bateaux livrés et `ligne_portante.py` les courbes de la traînée induite |
 | `.github/workflows/page.yml` | à chaque changement, GitHub refait la page et rejoue les contrôles |
@@ -197,7 +200,7 @@ Méthodes par défaut. Aucun réglage n'a été ajusté pour s'approcher de ces 
 | Résistance de vagues de Delft, contre un tableur ; de Michell, contre un autre script | identique ; 1 % |
 | Frottement, tableau 2.1 de Faltinsen | identique ; l'éq. 2.61 intégrée passe 7 à 8 % sous la valeur qu'il donne comme exacte |
 | Rugosité, tableau 2.3 de Faltinsen (plaque rugueuse de Schlichting) | frottement de 4 à 5 % trop faible |
-| Plafond de la hauteur effective des voiles, contre la solution exacte de deux plaques alignées | 0,6 % |
+| Plafond de la hauteur effective des voiles, contre deux solutions exactes : voiles posées sur l'eau, voiles au-dessus d'un vide | 0,01 % |
 | Savitsky, exemple de Faltinsen et essai en bassin de Shoemaker | 1 % ; 7 % |
 | Foils de Moth en bassin (Beaver et Zseleczky 2009), trois foils en T à 12 nds | traînée à la même portance : −3 à 0 % en moyenne par foil, de −15 à +8 % selon le point ; pente de portance : −1, −1 et +10 % |
 | Les mêmes à 6 pouces de profondeur au lieu de 18 | portance : de −3 à +4 % ; traînée : 0 et +10 % pour les foils avant, +11 et +26 % pour les safrans |
@@ -225,7 +228,7 @@ Méthodes par défaut. Aucun réglage n'a été ajusté pour s'approcher de ces 
 | Gunboat 80 | ORC | 65 | −18 % | −34 % | −9 % |
 | DNA F4, sous 10 nds de vent | ORC | 27 | −25 % | −43 % | −15 % |
 | J/99, First 36 SE | mesurées en navigation | 3 | −3 % | −9 % | +3 % |
-| Excess 14, Outremer 45 | mesurées en navigation | 7 | +16 % | −4 % | +26 % |
+| Excess 14, Outremer 45 | mesurées en navigation | 7 | +16 % | −6 % | +26 % |
 
 Le VPP n'a pas de code 0 : c'est ce qui manque au Gunboat 80 entre 60 et 110° du vent. Le DNA F4 et le Figaro 3 sont calculés sans leurs foils, dont les dimensions ne sont pas publiées. Les catamarans mesurés vont moins vite que le calcul, qui suppose la coque au vent à fleur d'eau : un équipage garde une marge. Non testés : trimarans (Astus 22.5, Dragonfly 36, Neel 43), catamaran à foils de Masuyama, J/40 (voiles inconnues), Cyclades 43 (vitesses pas encore numérisées).
 

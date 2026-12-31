@@ -302,6 +302,12 @@ def test_fiche_mal_remplie():
                                       ("appendices", "C3", "place", "colonne « place » inconnue")):
         with pytest.raises(fiche.ErreurFiche, match=message):
             fiche.lire(changer(feuille, case, v))
+    # une case retirée depuis se lit, sans effet
+    from openpyxl import load_workbook as ouvrir_classeur
+    wb, s = ouvrir_classeur(BytesIO(contenu)), BytesIO()
+    wb["voiles"].append(["vide sous les voiles (m) [jour]", 0.4])
+    wb.save(s)
+    assert fiche.lire(s.getvalue()) == fiche.lire(contenu)
     # le libellé peut changer d'une version à l'autre, et une colonne nouvelle manquer : seul le code compte
     assert fiche.lire(changer("voiles", "A7", "un autre libellé (m) [E]"))["voiles"]["E"] == 5.6
     assert fiche.lire(changer("appendices", "C3", None))["appendices"][0]["x"] is None
@@ -437,7 +443,7 @@ def test_forces_vues_de_cote():
         M = sum(np.cross(p, f) for _, p, f, _ in forces)
         assert r.converge and np.abs(F).max() < 1e-3 * W and np.abs(M[:2]).max() < 0.02 * W, (TWS, F, M)
         d = LIVREES["Moth"]()
-        coque = next(t for t in dessins.plan_du_bateau(d, etat=r.etat, forces=forces).traces if t["name"] == "coque")
+        coque = next(t for t in dessins.plan_du_bateau(d, posee=dessins.pose(d, b, r), forces=forces).traces if t["name"] == "coque")
         assert (min(coque["y"]) > 0.4) == r.etat.vol
 
 

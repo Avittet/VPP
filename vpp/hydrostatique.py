@@ -172,7 +172,7 @@ class Coque3D:
         axe = (ligne[:, 1].max() + ligne[:, 1].min()) / 2          # son milieu : 0 pour une coque symétrique
         x, aire, tirant, largeur, z, Y = self.sections(dessous - [0, axe, 0])
         m = dict(eau=eau, volume=r["V"], T=-dessous[..., 2].min(), Lwl=np.ptp(ligne[:, 0]), x_avant=ligne[:, 0].max(), Bwl=largeur.max(), Aw=r["Aw"], x_carene=r["B"][0], z_B=r["B"][2], x_flottaison=r["xF"], I_L=r["I_L"],
-                 S=r["S"] - r["tableau"], A_maitre=aire.max(), A_tableau=aire[0], I0=integrale_sections(x, tirant, np.clip(aire / np.maximum(largeur * tirant, 1e-9), 0, 1)), grille=(x, z, Y))
+                 S=r["S"] - r["tableau"], A_maitre=aire.max(), A_tableau=aire[0], I0=integrale_sections(x, tirant, np.clip(aire / np.maximum(largeur * tirant, 1e-9), 0, 1)), grille=(x, z, Y), tirants=tirant)
         ecart = np.sum((aire[1:] + aire[:-1]) / 2 * np.diff(x)) / r["V"] - 1
         alertes = []
         if r["desordre"] > 0.02:
@@ -201,7 +201,7 @@ class Coque3D:
     def carene(self, m, y_axe=0.0):
         """Contours sous l'eau, pour la feuille « dessin » : flottaison, ligne de quille et maître-couple. m : résultat de « mesurer »."""
         x, z, Y = m["grille"]
-        i, bas = int(np.argmax(np.trapezoid(Y, z, axis=1))), np.array([z[np.nonzero(l)[0][0]] if l.any() else 0.0 for l in Y])
+        i, bas = int(np.argmax(np.trapezoid(Y, z, axis=1))), -m["tirants"]
         demi, maitre, pas = Y[:, -1], Y[i], slice(None, None, 3)
         tour = lambda pts: [tuple(round(float(v), 3) for v in p) for p in pts]
         return {("dessus", "carène"): tour([(a, y_axe + b, 0.0) for a, b in zip(x[pas], demi[pas])] + [(a, y_axe - b, 0.0) for a, b in zip(x[pas][::-1], demi[pas][::-1])]), ("côté", "carène"): tour([(x[0], 0.0, 0.0), *((a, 0.0, b) for a, b in zip(x[pas], bas[pas])), (x[-1], 0.0, 0.0)]),

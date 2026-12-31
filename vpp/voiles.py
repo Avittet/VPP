@@ -97,29 +97,37 @@ INDUITE_ORC = Methode(
 """, "le pied des voiles proche du pont ; en ouvrant les voiles, l'étanchéité se perd et la hauteur effective baisse", [("fraction", 0.6, 1, "hauteur du foc / grand-voile"), ("recouvrement", 0, 1.6, "recouvrement du foc")],
     K_HAUTEUR=K_HAUTEUR)
 _CALCUL = "calcul de ligne portante, tests/outils/ligne_portante.py"
-_VIDES = (0, 0.0005, 0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5)
-K_VIDE = Courbe(_VIDES, (1.4142, 1.2534, 1.2184, 1.1874, 1.1573, 1.1184, 1.0776, 1.0452, 1.0002, 0.9611, 0.8922, 0.8301, 0.716, 0.5045),
-                "Hauteur effective la plus grande / hauteur des voiles, selon le vide laissé dessous", _CALCUL, lisse=True)
-Z_VIDE = Courbe(_VIDES, (0.4245, 0.454, 0.4619, 0.4694, 0.4773, 0.4884, 0.5011, 0.512, 0.5281, 0.5429, 0.5708, 0.5974, 0.6489, 0.7498),
-                "Hauteur du centre qui la donne / hauteur des voiles", _CALCUL, lisse=True)
-C_VIDE = Courbe(_VIDES, (44.429, 40.4254, 39.9205, 39.6273, 39.504, 39.6153, 40.1012, 40.7791, 42.1884, 43.8794, 48.0354, 53.2799, 67.9293, 129.8474),
-                "Ce que coûte un centre placé ailleurs", _CALCUL, lisse=True)
-INDUITE_VIDE = Methode(
-    "Hauteur effective de l'ORC, plafonnée par la théorie", "théorie", f"ligne portante de Prandtl (S2) et son reflet dans le pont ; {_CALCUL} ; {ORC}, éq. 5.42 et 5.43",
-    "on cherche la répartition de portance qui coûte le moins de traînée, pour une portance et une hauteur du centre de voilure données. Le pont renvoie l'air comme un miroir ; s'il reste un vide, une partie de l'air passe d'un côté à l'autre des voiles", dict(
-        AWA=_AWA, S=_S, CL=_CL, **_PLAN, z_pied=("m", 1.9, "bas des voiles au-dessus de l'eau"), jour=("m", 0.0, "vide sous les voiles, entre leur pied et ce qui arrête l'air : pont, nacelle ou filet"),
-        z_centre=("m", 7.5, "centre de voilure au-dessus de l'eau, vrillage compris")), """
-    z_pont = z_pied - min(jour, z_pied)                                                  # m ; hauteur de ce qui arrête l'air ; l'eau, si rien d'autre ne le fait
-    H      = h_voiles - z_pont                                                           # m ; hauteur des voiles au-dessus
-    vide   = min(jour, z_pied)/H                                                         #   ; part de cette hauteur laissée vide
-    ecart  = Z_VIDE(vide) - (z_centre - z_pont)/H                                        #   ; de combien le centre de voilure est plus bas que le meilleur
-    h_max  = H * K_VIDE(vide) / sqrt(1 + C_VIDE(vide)*ecart**2)                          # m ; plafond théorique ; 1,41 × H sans vide, moins si le centre est trop bas
+_PIEDS = (0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.125, 0.15, 0.2, 0.25, 0.3), (0, 0.0005, 0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5)
+_K, _Z, _C = "Hauteur effective la plus grande / hauteur des voiles", "Hauteur du centre qui la donne / hauteur des voiles", "Ce que coûte un centre placé ailleurs"
+K_FERME = Courbe(_PIEDS[0], (1.4142, 1.3842, 1.3497, 1.3181, 1.2867, 1.2558, 1.2178, 1.1801, 1.106, 1.0334, 0.9619), f"{_K}, coques et nacelle fermées", _CALCUL, lisse=True)
+Z_FERME = Courbe(_PIEDS[0], (0.4244, 0.4364, 0.4487, 0.4607, 0.4726, 0.4844, 0.499, 0.5136, 0.5426, 0.5714, 0.6001), f"{_Z}, coques et nacelle fermées", _CALCUL, lisse=True)
+C_FERME = Courbe(_PIEDS[0], (44.4138, 46.3163, 48.0271, 49.9569, 51.9931, 54.1571, 57.0877, 60.2591, 67.5329, 76.318, 87.0861), f"{_C}, coques et nacelle fermées", _CALCUL, lisse=True)
+K_OUVERT = Courbe(_PIEDS[1], (1.4142, 1.247, 1.214, 1.1839, 1.1543, 1.1159, 1.0753, 1.0432, 0.9983, 0.9593, 0.8907, 0.8287, 0.7148, 0.5037), f"{_K}, air libre dessous", _CALCUL, lisse=True)
+Z_OUVERT = Courbe(_PIEDS[1], (0.4244, 0.4548, 0.4623, 0.4697, 0.4775, 0.4885, 0.5012, 0.512, 0.5281, 0.543, 0.5708, 0.5974, 0.649, 0.7498), f"{_Z}, air libre dessous", _CALCUL, lisse=True)
+C_OUVERT = Courbe(_PIEDS[1], (44.4138, 40.2948, 39.8374, 39.5655, 39.4549, 39.5769, 40.0701, 40.7523, 42.166, 43.8598, 48.0194, 53.266, 67.9178, 129.8365), f"{_C}, air libre dessous", _CALCUL, lisse=True)
+
+
+def _plafonnee(nom, sous_les_voiles, limite, K, Z, C):
+    """La formule de l'ORC, plafonnée par la théorie. Un seul texte pour les deux cas : seules les courbes changent."""
+    return Methode(nom, "théorie", f"ligne portante de Prandtl (S2) et son reflet dans l'eau ; {_CALCUL} ; {ORC}, éq. 5.42 et 5.43",
+                   f"les voiles sont coupées en tranches ; chacune laisse un tourbillon à chaque bout, et la surface de l'eau les renvoie comme un miroir. {sous_les_voiles} On additionne les vitesses que ces tourbillons donnent à l'air : c'est la traînée induite. "
+                   "Puis on cherche la répartition de portance qui la rend la plus petite, pour une portance et une hauteur du centre de voilure données", dict(
+        AWA=_AWA, S=_S, CL=_CL, **_PLAN, z_pied=("m", 1.9, "bas des voiles au-dessus de l'eau"), z_centre=("m", 7.5, "centre de voilure au-dessus de l'eau, vrillage compris")), """
+    pied   = z_pied/h_voiles                                                             #   ; hauteur du bas des voiles, en part de celle du haut
+    ecart  = Z_FERME(pied) - z_centre/h_voiles                                           #   ; de combien le centre de voilure est plus bas que le meilleur
+    h_max  = h_voiles * K_FERME(pied) / sqrt(1 + C_FERME(pied)*ecart**2)                 # m ; plafond théorique ; 1,41 × h_voiles si les voiles touchaient l'eau
     c_plan = 1.1 + 0.08*(rond - 0.2) + 0.5*(0.31*fraction + 0.075*recouvrement - 0.42)   #   ; forme du plan de voilure, ORC, éq. 5.42
     h_orc  = c_plan * K_HAUTEUR(AWA) * h_voiles                                          # m ; valeur de l'ORC, qui baisse quand on choque les voiles, éq. 5.43
     h_eff  = min(h_max, h_orc)                                                           # m ; hauteur effective ; la plus petite des deux
     CDi    = CL**2 * S / (pi*h_eff**2)                                                   #   ; coefficient de traînée induite ; ORC, éq. 5.35
-""", "toutes les voiles dans un même plan ; pont large. Sans viscosité, la théorie laisse passer trop d'air par un vide de quelques dizaines de centimètres", [("jour/h_voiles", 0, 0.2, "vide / hauteur des voiles"), ("fraction", 0.6, 1, "hauteur du foc / grand-voile")],
-    K_HAUTEUR=K_HAUTEUR, K_VIDE=K_VIDE, Z_VIDE=Z_VIDE, C_VIDE=C_VIDE)
+""".replace("FERME", K.split("_")[1]), limite, [("z_pied/h_voiles", 0, 0.3, "bas des voiles / haut des voiles"), ("fraction", 0.6, 1, "hauteur du foc / grand-voile")],
+                   **{"K_HAUTEUR": K_HAUTEUR, K: globals()[K], Z: globals()[Z], C: globals()[C]})
+
+
+INDUITE_FERMEE = _plafonnee("Hauteur effective de l'ORC, plafonnée par la théorie", "Coques et nacelle forment une boîte que l'air ne traverse pas, jusqu'au pied des voiles ; sa largeur, 0,35 × la hauteur des voiles, compte très peu.",
+                            "toutes les voiles dans un même plan ; coques, nacelle et voiles sans fuite entre elles. Un filet laisse passer de l'air sous le foc : la vérité est entre cette formule et la suivante", "K_FERME", "Z_FERME", "C_FERME")
+INDUITE_OUVERTE = _plafonnee("La même, air libre sous les voiles", "Rien n'arrête l'air sous les voiles.",
+                             "toutes les voiles dans un même plan. Cas le plus défavorable : ni pont, ni nacelle, ni coque sous les voiles", "K_OUVERT", "Z_OUVERT", "C_OUVERT")
 INDUITE_ORC_SPI = Methode(
     "Hauteur effective de l'ORC, avec spi", "théorie réglée sur des voiliers réels", f"{ORC}, éq. 5.35 et 5.44, p. 52 à 54",
     "traînée induite d'une ligne portante (théorie) ; l'ORC prend comme hauteur effective celle des voiles", dict(S=_S, CL=_CL, h_voiles=_PLAN["h_voiles"]), """
@@ -211,12 +219,12 @@ class Voiles:
         "portance": Composante((PORTANCE_ORC,), "CL", "AWA", (PROFIL_MINCE,), facultative=False),
         "traînée parasite": Composante((PARASITE_ORC,), "CD0", "AWA"),
         "traînée visqueuse": Composante((VISQUEUSE_ORC,), "CDv", "CL"),
-        "traînée induite": Composante((INDUITE_ORC, INDUITE_VIDE, INDUITE_ORC_SPI), "CDi", "CL"),
+        "traînée induite": Composante((INDUITE_ORC, INDUITE_FERMEE, INDUITE_OUVERTE, INDUITE_ORC_SPI), "CDi", "CL"),
         "vrillage": Composante((VRILLAGE_ORC,), "baisse", "flat"),
     }
 
     def __init__(self, placement, contours, donnees):
-        """contours : {S_gv, S_foc ou S_spi : [(x, z), ...]}, amure en premier ; donnees : reglable, jour (vide sous les voiles, m). Les proportions sont mesurées sur les contours."""
+        """contours : {S_gv, S_foc ou S_spi : [(x, z), ...]}, amure en premier ; donnees : reglable. Les proportions sont mesurées sur les contours."""
         self.placement, self.contours, self.table, self.mesures = placement, contours, None, mesurer(contours["S_gv"], contours.get("S_foc"))
         self.donnees = {**donnees, **PROPORTIONS._calcul(**self.mesures)}
         self.parts = {n: (*aire_et_centre(p), p[0]) for n, p in contours.items()}

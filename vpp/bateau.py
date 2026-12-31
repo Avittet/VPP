@@ -8,7 +8,7 @@ from .fiche import PLACE, REELS, ErreurFiche, lire, longueur, manques
 from .hydrostatique import volume_appendices
 from .reperes import DEG, RHO_EAU
 from .tables import Courbe
-from .voiles import INDUITE_VIDE, Voiles, aire_et_centre, contours
+from .voiles import INDUITE_FERMEE, Voiles, aire_et_centre, contours
 
 ORIGINE = (0.0, 0.0, 0.0), 0.0, 0.0, 0.0                 # élément décrit dans le repère du bateau
 
@@ -66,9 +66,9 @@ def construire(d, voilure="foc"):
     if manque := manques(d, voilure):
         raise ErreurFiche("Il manque : " + " ; ".join(f"{onglet}, {t}" for onglet, textes in manque.items() for t in textes) + ".")
     b, v = d["bateau"], d["voiles"]
-    voiles = Voiles(ORIGINE, contours(v, voilure), dict(reglable=_ou(v["reglable"], 0.0), jour=_ou(v["jour"], 0.0)))
+    voiles = Voiles(ORIGINE, contours(v, voilure), dict(reglable=_ou(v["reglable"], 0.0)))
     if b["type"] == "multicoque" and voilure == "foc":
-        voiles.choix["traînée induite"] = INDUITE_VIDE                                       # la formule de l'ORC suppose un foc qui touche le pont
+        voiles.choix["traînée induite"] = INDUITE_FERMEE                                     # au près, la valeur de l'ORC y dépasse le maximum théorique
     for nom, (_, *reste) in voiles.parts.items():
         if v[nom]:                                                                          # vraie surface donnée
             voiles.parts[nom] = (v[nom], *reste)

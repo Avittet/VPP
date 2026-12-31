@@ -12,6 +12,7 @@ import numpy as np
 from marimo._plugins.core.web_component import build_stateless_plugin
 
 from .appendices import SANS_PORTANCE
+from .attitude import coque_approchee, placer, poser, silhouettes
 from .fiche import longueur as longueur_de
 from .reperes import DEG, G, NOEUD, RHO_EAU, produit, repere_bateau
 from .voiles import aire_et_centre, contours
@@ -299,6 +300,8 @@ def _coque(coque, bateau, resultat, table):
 # ------------------------------------------------------------------------------------------------ le bateau
 _TRAITS = dict(coque=(ACIER, 0.13, "-", 1.4), carène=(ACIER, 0.25, "-", 1.4), cockpit=(GRIS, 0.0, "-", 1.0), trampoline=(GRIS, 0.0, ":", 1.2))            # les autres parties : gris, remplies
 _FAMILLES = dict(voile=(ORANGE, 0.13, "-", 1.4), appendice=(ACIER, 0.13, "-", 1.4))
+_AXES = {(0, 2): "côté", (1, 2): "face", (0, 1): "dessus"}
+_T = np.linspace(0, 1, 81)
 
 
 def _coques(d):
@@ -336,6 +339,22 @@ def _contours(dessin, vue, ys):
                 yield partie, miroir
 
 
+def pose(d, bateau=None, resultat=None):
+    """Le bateau de la fiche, posé comme à l'équilibre trouvé ; à plat s'il n'y en a pas."""
+    b, c, (coques, dim) = d["bateau"], d["coque"], _coques(d)
+    if b["type"] == "multicoque" or not dim:
+        formes = lambda t: np.minimum(1.0, 2.2 * (1 - t)) ** 0.7, lambda t: (1 - (2 * t - 1) ** 4) ** 0.5, lambda p: np.sqrt(1 - p**2)
+    else:                                                                                  # sans 3D : flottaison d'aire et de centre donnés, comme dans « dessin_coque »
+        L, B, Cm = c["Lwl"], c["Bwl"], min(max(c["Cm"] or 0.70, 0.35), 0.97)
+        flottaison = courbe_type(c["Aw"] / (L * B) if c["Aw"] else 0.70, c["LCF"] / L if c["LCF"] else 0.56)
+        formes = lambda t: np.interp(t, _T, flottaison), lambda t: (1 - np.abs(2 * t - 1) ** 4) ** 0.5, lambda p: 1 - p ** (Cm / (1 - Cm))
+    dessinees = [coque_approchee(nom, y, d["dessin"], dim, formes) for nom, y in coques] if dim else []
+    if resultat is None:
+        return poser(dessinees, (0.0, 0.0, 0.0))
+    portee = 0.0 if resultat.etat.vol else sum(resultat.efforts[coque.nom][1]["charge"] for coque, _ in bateau.coques) / bateau.masse
+    return poser(dessinees, bateau.pivot, resultat.etat, portee)
+
+
 def _recul(a):
     """Recul du bord d'attaque en bas de l'appendice (m), d'après la flèche au quart de corde. a : ses dimensions."""
     return a["b"] * np.tan((a["fleche"] or 0) * DEG) + 0.25 * (a["c_haut"] - a["c_bas"])
@@ -356,9 +375,20 @@ def _aileron(l):
     return r, [(0, 0, 0), (-l["c_haut"], 0, 0), (-l["c_bas"] - recul, 0, -l["b"]), (-recul, 0, -l["b"])]
 
 
-def _formes(d, voilure, vue):
-    """[(nom, couleur, fond, trait, épaisseur, points)] : tout ce que la fiche permet déjà de dessiner sur cette vue, dans le repère du bateau."""
-    voiles, (coques, dim) = contours(d["voiles"], voilure), _coques(d)
+def _hauteur(d, partie):
+    """x -> hauteur du dessus de cette partie, d'après la vue de côté ; à défaut, celle du pont. Une vue de dessus ne la donne pas, et elle compte dès que le bateau gîte."""
+    profil = d["dessin"].get(("côté", partie)) or d["dessin"].get(("côté", "coque"))
+    if not profil:
+        return lambda x: 0.0
+    haut = [(a[0] + t * (b[0] - a[0]), a[2] + t * (b[2] - a[2])) for a, b in zip(profil, profil[1:] + profil[:1]) for t in (0, 0.5, 1)]
+    xs = sorted({round(x, 3) for x, _ in haut})
+    zs = [max(z for x, z in haut if abs(x - u) < 0.002) for u in xs]
+    return lambda x: float(np.interp(x, xs, zs))
+
+
+def _formes(d, voilure, vue, avec_coques=True):
+    """[(nom, couleur, fond, trait, épaisseur, points)] : tout ce que la fiche permet déjà de dessiner sur cette vue, dans le repère du bateau. avec_coques : False si elles sont dessinées à part, à leur attitude."""
+    voiles, (coques, _) = contours(d["voiles"], voilure), _coques(d)
     if vue != "face":
         for k, p in voiles.items():
             yield dict(S_gv="grand-voile", S_foc="foc", S_spi="spi")[k], *_FAMILLES["voile"], [(x, 0, z) for x, z in p]
@@ -367,14 +397,10 @@ def _formes(d, voilure, vue):
             yield l["nom"] or "appendice", *_FAMILLES["appendice"], [a[0].point(p) for p in a[1]]
             if vue == "dessus":                                                            # sa coupe en haut, à l'épaisseur donnée
                 yield l["nom"] or "appendice", NUIT, 0.45, "-", 1.4, [a[0].point((-l["c_haut"] * (1 - cos(2 * pi * k)) / 2, (l["epaisseur"] or 0.1) / 2 * l["c_haut"] * sin(2 * pi * k), 0)) for k in np.linspace(0, 1, 33)]
-    t = np.linspace(0, 1, 41)
-    for _, y in coques if dim and (vue, "carène") not in d["dessin"] else ():              # partie sous l'eau : celle de la 3D, sinon une forme type aux dimensions données
-        x0, x1, T, B = dim
-        demi = B / 2 * np.minimum(1.0, 2.2 * (1 - t)) ** 0.7
-        yield "partie sous l'eau", *_TRAITS["carène"], {"côté": [(x0 + k * (x1 - x0), y, -T * (1 - (2 * k - 1) ** 4) ** 0.5) for k in t], "face": [(0, y + B / 2 * cos(pi * k), -T * sin(pi * k)) for k in t],
-                                                          "dessus": [*((x0 + k * (x1 - x0), y + h, 0) for k, h in zip(t, demi)), *((x0 + k * (x1 - x0), y - h, 0) for k, h in zip(t[::-1], demi[::-1]))]}[vue]
     for partie, pts in _contours(d["dessin"], vue, [y for _, y in coques]):
-        yield partie, *_TRAITS.get(partie, (GRIS, 0.22, "-", 1.4)), pts
+        if avec_coques or partie not in ("coque", "carène"):
+            h = _hauteur(d, partie) if vue == "dessus" and partie != "carène" else None
+            yield partie, *_TRAITS.get(partie, (GRIS, 0.22, "-", 1.4)), [(x, y, h(x)) for x, y, _ in pts] if h else pts
     if gv := voiles.get("S_gv"):                                                           # mât : du pont à la tête de la grand-voile, le long de son guindant ; bôme : de l'amure à l'écoute
         (xa, za), (xe, ze), (xt, zt) = gv[0], gv[1], gv[-1]
         traversees = [z0 + (z1 - z0) * (xa - x0) / (x1 - x0) for _, p in _contours(d["dessin"], "côté", [0.0]) for (x0, _, z0), (x1, _, z1) in zip(p, p[1:]) if min(x0, x1) <= xa <= max(x0, x1) and x0 != x1]
@@ -403,17 +429,40 @@ def _fleches(vue, axes, forces, taille):
     return vus
 
 
-def _vue(vue, titre, axes, d, voilure, repere, rappel=1.0, forces=()):
-    """Une vue du bateau. axes : les deux coordonnées montrées ; repere : celui du bateau, gîté ou droit."""
-    i, j = axes
-    noms = "x, vers l'avant (m)", "y, vers sous le vent (m)", "z, vers le haut (m)"
-    vue.titres(titre, noms[i], noms[j], True)
-    vus = []
-    for nom, couleur, fond, trait, epaisseur, pts in _formes(d, voilure, {(0, 2): "côté", (1, 2): "face", (0, 1): "dessus"}[axes]):
-        pts = [repere.point(p) for p in pts]
+def _bateau(vue, axes, d, voilure, p):
+    """Le bateau sur une vue, à sa pose p : coques, partie sous l'eau, flottaison du bateau à plat en pointillé, puis le reste. axes : les deux coordonnées montrées. Renvoie les points dessinés."""
+    (i, j), sorte, vus = axes, _AXES[axes], []
+    repere = p.route if sorte == "dessus" else p.repere
+    for coque in p.coques:
+        dehors, dessous = silhouettes(placer(p.repere, coque.sections), sorte)
+        if sorte == "dessus":                                                              # le contour se cherche dans l'axe du bateau ; la dérive le tourne ensuite
+            lacet = repere_bateau(p.derive)
+            dehors, dessous = ([lacet.vecteur(q) for q in pts] for pts in (dehors, dessous))
+            ligne = placer(repere, coque.flottaison)
+        else:                                                                              # de côté et de l'avant : une droite peinte sur la coque
+            u, m = coque.flottaison, len(coque.flottaison) // 2
+            k = int(np.abs(u[:m, 1] - u[::-1][:m, 1]).argmax())
+            ligne = placer(repere, [(u[:, 0].min(), u[:, 1].mean(), 0), (u[:, 0].max(), u[:, 1].mean(), 0)] if sorte == "côté" else [u[k], u[-1 - k]])
+        for nom, (couleur, fond, trait, epaisseur), pts in ((coque.nom, _TRAITS["coque"], dehors if coque.dessinee else []), ("partie sous l'eau", _TRAITS["carène"], dessous), ("flottaison, bateau à plat", (NUIT, 0.0, "--", 1.3), ligne)):
+            pts = [tuple(q) for q in pts]
+            if pts:
+                ferme = pts + pts[:1]
+                vue.trace([q[i] for q in ferme], [q[j] for q in ferme], couleur, epaisseur, trait, nom, fond)
+                vus += [(q[i], q[j]) for q in pts]
+    for nom, couleur, fond, trait, epaisseur, pts in _formes(d, voilure, sorte, not p.coques):
+        pts = [repere.point(q) for q in pts]
         ferme = pts if nom in ("mât", "bôme") else pts + pts[:1]
-        vue.trace([p[i] for p in ferme], [p[j] for p in ferme], couleur, epaisseur, trait, nom, fond)
-        vus += [(p[i], p[j]) for p in pts] if (nom, axes) != ("mât", (1, 2)) else []        # de face, le mât sort du cadre : la coque reste lisible
+        vue.trace([q[i] for q in ferme], [q[j] for q in ferme], couleur, epaisseur, trait, nom, fond)
+        vus += [(q[i], q[j]) for q in pts] if (nom, axes) != ("mât", (1, 2)) else []        # de face, le mât sort du cadre : la coque reste lisible
+    return vus
+
+
+def _vue(vue, titre, axes, d, voilure, posee, forces=()):
+    """Une vue du bateau posé : voir « pose ». axes : les deux coordonnées montrées ; de dessus, x suit la route : la dérive se voit."""
+    i, j = axes
+    noms = "x, vers l'avant (m)" if j == 2 else "x, le long de la route (m)", "y, vers sous le vent (m)", "z, vers le haut (m)"
+    vue.titres(titre, noms[i], noms[j], True)
+    repere, rappel, vus = posee.route if _AXES[axes] == "dessus" else posee.repere, posee.rappel, _bateau(vue, axes, d, voilure, posee)
     longueur = max((p[0] for p in vus), default=1.0) if i == 0 else 0.55 * (longueur_de(d) or 1.0)
     for l in d["fardage"]:
         if i == 0 and None not in (l["x"], l["z"]):
@@ -426,7 +475,7 @@ def _vue(vue, titre, axes, d, voilure, repere, rappel=1.0, forces=()):
             vue.texte(p[i], p[j], l["nom"] or "équipage", BRUN, dy=14, ancre="center")
             vus.append((p[i], p[j]))
     if forces:
-        return vus + _fleches(vue, axes, forces, 0.4 * (longueur_de(d) or 1.0))
+        return vus + _fleches(vue, axes, [(nom, (x, y, z - posee.enfoncement), f, couleur) for nom, (x, y, z), f, couleur in forces], 0.4 * (longueur_de(d) or 1.0))
     for nom, r in _reperes(d):
         r = repere.placer(r.origine)._replace(R=produit(repere.R, r.R))
         for vecteur in ((1, 0, 0) if i == 0 else (0, 1, 0), (0, 0, 1) if j == 2 else (0, 1, 0)):
@@ -469,15 +518,15 @@ def forces_du_bateau(bateau, resultat):
     return forces
 
 
-def plan_du_bateau(d, voilure="foc", etat=None, forces=()):
-    """Vue de côté et vue de l'avant, à l'échelle, à la gîte, à l'assiette et à l'altitude de l'état donné. Points bleu nuit : origines des repères ; flèches : leurs axes. La fiche d peut être incomplète.
+def plan_du_bateau(d, voilure="foc", posee=None, forces=()):
+    """Vue de côté et vue de l'avant, à l'échelle, le bateau à sa pose, ou à plat. Points bleu nuit : origines des repères ; flèches : leurs axes. La fiche d peut être incomplète.
 
     forces : voir « forces_du_bateau » ; leurs flèches remplacent alors les axes et les noms des appendices."""
-    pivot = (0.0, d["bateau"]["entraxe"] / 2 if d["bateau"]["type"] == "multicoque" and d["bateau"]["entraxe"] else 0.0, 0.0)
-    repere, rappel = repere_bateau(0.0, etat.gite, etat.assiette, -etat.altitude, pivot) if etat else repere_bateau(pivot=pivot), etat.rappel if etat else 1.0
+    posee = posee or pose(d)
+    repere = posee.repere
     fig = Figure(2, hauteur=540, largeurs=(1.1, 1))
     cote, face = fig.vues
-    vus = _vue(cote, "Forces vues de côté" if forces else "Vue de côté", (0, 2), d, voilure, repere, rappel, forces)
+    vus = _vue(cote, "Forces vues de côté" if forces else "Vue de côté", (0, 2), d, voilure, posee, forces)
     cote.ligne(0, ACIER)
     voiles = contours(d["voiles"], voilure)
     if "S_gv" in voiles and not forces:
@@ -495,7 +544,7 @@ def plan_du_bateau(d, voilure="foc", etat=None, forces=()):
             x, _, z = repere.point(a[0].point((-_recul(l) - l["c_bas"], 0, -l["b"])))
             cote.texte(x, z, (l["nom"] or "appendice").replace(" sous le vent", ""), ACIER, dx=-6, dy=-6, ancre="right")
     _cadrer(cote, vus, (0.06, 0.04))
-    vus = _vue(face, "Forces vues de l'avant" if forces else "Vue de l'avant", (1, 2), d, voilure, repere, rappel, forces)
+    vus = _vue(face, "Forces vues de l'avant" if forces else "Vue de l'avant", (1, 2), d, voilure, posee, forces)
     face.ligne(0, ACIER)
     if (G := _centre_de_gravite(d)) is not None and not forces:
         p = repere.point(G)
@@ -504,21 +553,23 @@ def plan_du_bateau(d, voilure="foc", etat=None, forces=()):
     return fig
 
 
-def vue_de_dessus(d, voilure="foc"):
-    """Bateau droit, vu de dessus ; le vent vient du haut de la figure."""
-    fig = Figure(1, hauteur=330)
-    vue = fig.vues[0]
-    vus = _vue(vue, "Vue de dessus, bateau droit ; le vent vient du haut", (0, 1), d, voilure, repere_bateau())
+def vue_de_dessus(d, voilure="foc", posee=None):
+    """Le bateau à sa pose, ou à plat, vu de dessus ; x suit sa route ; le vent vient du haut de la figure."""
+    fig, posee = Figure(1, hauteur=330 if posee is None else 420), posee or pose(d)
+    vue, repere = fig.vues[0], posee.route
+    vus = _vue(vue, "Vue de dessus ; x suit la route, le vent vient du haut", (0, 1), d, voilure, posee)
     if (gv := contours(d["voiles"], voilure).get("S_gv")):
-        vue.marque(gv[0][0], 0.0, "mât", BRUN, 9)
-        vue.texte(gv[0][0], 0.0, "mât", BRUN, dx=8, dy=11)
+        x, y, _ = repere.point((gv[0][0], 0.0, gv[0][1]))
+        vue.marque(x, y, "mât", BRUN, 9)
+        vue.texte(x, y, "mât", BRUN, dx=8, dy=11)
     for l in d["appendices"]:
         if a := _aileron(l):
-            x, y, _ = a[0].point((-l["c_haut"] / 2, 0, 0))
+            x, y, _ = repere.point(a[0].point((-l["c_haut"] / 2, 0, 0)))
             vue.texte(x, y, l["nom"] or "appendice", NUIT, dy=-12, ancre="center")
     if (G := _centre_de_gravite(d)) is not None:
-        vue.marque(G[0], G[1], "centre de gravité", NUIT, 13, "cross-thin", dict(color=NUIT, width=2.5))
-        vue.texte(G[0], G[1], "G", NUIT, dx=9, dy=8)
+        x, y, _ = repere.point(G)
+        vue.marque(x, y, "centre de gravité", NUIT, 13, "cross-thin", dict(color=NUIT, width=2.5))
+        vue.texte(x, y, "G", NUIT, dx=9, dy=8)
     _cadrer(vue, vus, (0.12, 0.12))
     vue.axe_y["range"] = vue.axe_y["range"][::-1]                                          # au vent (y négatif) en haut
     return fig
@@ -835,24 +886,15 @@ def contours_lus(voiles, noms, titre):
     return fig
 
 
-def bilan_vu_de_dessus(bateau, resultat):
-    """Forces horizontales à leur point d'application, axe du bateau à l'horizontale."""
+def bilan_vu_de_dessus(d, voilure, bateau, resultat, posee):
+    """Forces horizontales à leur point d'application, dans les axes de la route : le long de la route, elles s'annulent ; en travers aussi. Le bateau est à sa pose, dérive comprise."""
     e = resultat.etat
     c, s = cos(e.derive), sin(e.derive)
-    axe = lambda x, y: (x * c - y * s, x * s + y * c)                                       # repère route -> axe du bateau
-    fig = Figure(hauteur=480)
+    fig = Figure(hauteur=560)
     vue = fig.vues[0]
-    vue.titres("Forces vues de dessus", "x, vers l'avant (m)", "y, vers sous le vent (m)", True)
+    vue.titres("Forces vues de dessus", "x, le long de la route (m)", "y, vers sous le vent (m)", True)
     longueur = max(coque.L if bateau.multicoque else coque.x_avant for coque, _ in bateau.coques)
-    for partie, pts in _contours(bateau.dessin, "dessus", [c.placement[0][1] for c, _ in bateau.coques]):
-        couleur, fond, style, epaisseur = _TRAITS.get(partie, (GRIS, 0.22, "-", 1.2))
-        vue.trace([p[0] for p in pts + pts[:1]], [p[1] for p in pts + pts[:1]], couleur, epaisseur, style, partie, 0.6 * fond)
-    for coque, cote in bateau.coques if ("dessus", "coque") not in bateau.dessin else ():
-        (_, y0, _), *_ = coque.placement
-        x0, x1, B = (0.0, coque.L, coque.largeur(coque.forme(bateau.masse / 2)[0])) if bateau.multicoque else (coque.x_avant - coque.f["Lwl"], coque.x_avant, coque.f["Bwl"])
-        t = np.linspace(0, 1, 41)
-        demi = B / 2 * np.minimum(1.0, 2.2 * (1 - t)) ** 0.7
-        vue.trace([*(x0 + t * (x1 - x0)), *(x1 - t * (x1 - x0))], [*(y0 + demi), *(y0 - demi[::-1])], ACIER, 1.4, "--" if cote < 0 else "-", coque.nom, 0.08)
+    vus = _bateau(vue, (0, 1), d, voilure, posee)
     groupes = {}                                                                            # une flèche par groupe : résultante, au point moyen
     for nom, (torseurs, _) in resultat.efforts.items():
         for k, t in enumerate(torseurs):
@@ -864,10 +906,10 @@ def bilan_vu_de_dessus(bateau, resultat):
         normes = [hypot(t.Fx, t.Fy) for t in ts]
         if sum(normes) > 1:
             x, y = (sum(n * getattr(t, q) for n, t in zip(normes, ts)) / sum(normes) for q in "xy")
-            forces.append((nom, axe(x, y), axe(sum(t.Fx for t in ts), sum(t.Fy for t in ts))))
+            forces.append((nom, (x, y), (sum(t.Fx for t in ts), sum(t.Fy for t in ts))))
     plus_grande = max(hypot(*f) for _, _, f in forces)
     echelle = 0.42 * longueur / plus_grande
-    marge, ys = [], [-0.45 * longueur, 0.45 * longueur]                                     # marge : libellés écrits à gauche du bateau, reliés à leur flèche
+    marge, ys = [], [-0.45 * longueur, 0.45 * longueur, *(y for _, y in vus)]               # marge : libellés écrits à gauche du bateau, reliés à leur flèche
     for nom, p, f in forces:
         couleur, bout = {"voiles": ORANGE, "fardage": BRUN}.get(nom, ACIER), (p[0] + f[0] * echelle, p[1] + f[1] * echelle)
         texte = f"{nom} {hypot(*f):.0f} N" if plus_grande < 2000 else f"{nom} {_fr(hypot(*f) / 1e3, 2)} kN"
@@ -884,11 +926,13 @@ def bilan_vu_de_dessus(bateau, resultat):
         fig.page["annotations"].append(dict(text=texte, x=bout[0], y=bout[1], ax=gauche, ay=place, xref=vue.x, yref=vue.y, axref=vue.x, ayref=vue.y, xanchor="right", showarrow=True, arrowhead=0,
                                             arrowwidth=0.8, arrowcolor=CLAIR, font=dict(size=12, color=couleur)))
     r = resultat.efforts["voiles"][1]
-    a = r["AWA"] * DEG
+    a = r["AWA"] * DEG + e.derive                                                           # l'AWA se compte depuis l'axe du bateau
     vue.fleche((1.32 * longueur, -0.42 * longueur), (1.32 * longueur - 0.17 * longueur * cos(a), -0.42 * longueur + 0.17 * longueur * sin(a)), GRIS, 1.8)
     vue.texte(1.34 * longueur, -0.47 * longueur, f"AWS {r['AWS'] / NOEUD:.0f} nds, AWA {r['AWA']:.0f}°", GRIS, ancre="right", taille=12)
-    vue.fleche((1.04 * longueur, -0.1 * longueur), (1.04 * longueur + 0.2 * longueur * c, -0.1 * longueur + 0.2 * longueur * s), NUIT, 1.8)
-    vue.texte(1.26 * longueur, -0.08 * longueur, f"route<br>{_fr(e.vitesse / NOEUD, 1)} nds", NUIT, taille=12)
+    vue.trace([0.0, 1.2 * longueur * c], [0.0, -1.2 * longueur * s], NUIT, 1.0, ":", "axe du bateau")
+    vue.fleche((1.1 * longueur, 0.3 * longueur), (1.3 * longueur, 0.3 * longueur), NUIT, 1.8)
+    vue.texte(1.32 * longueur, 0.3 * longueur, f"route<br>{_fr(e.vitesse / NOEUD, 1)} nds", NUIT, taille=12)
+    vue.texte(1.2 * longueur * c, -1.2 * longueur * s, f"axe du bateau,<br>dérive {_fr(e.derive / DEG, 1)}°", NUIT, dy=12, taille=12)
     vue.cadre((-0.5 * longueur, 1.5 * longueur), (max(ys) + 0.08 * longueur, min(min(ys), -0.5 * longueur) - 0.08 * longueur))      # axe retourné : le vent vient du haut
     return fig
 
