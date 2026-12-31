@@ -6,13 +6,14 @@ Volume sous l'eau : somme sur les facettes de (aire projetée sur l'horizontale 
 Repère : x vers l'avant depuis le point le plus en arrière de la coque, y = 0 dans son axe, z vers le haut depuis la flottaison trouvée.
 """
 import re
+from copy import copy
 from math import atan, cos, degrees, radians, sin
 
 import numpy as np
 
 from .coques import integrale_sections, michell
 from .fiche import arrondi
-from .reperes import NOEUD, RHO_EAU
+from .reperes import G, NOEUD, RHO_EAU
 
 UNITES = {"m": 1.0, "cm": 0.01, "mm": 0.001, "pouces": 0.0254, "pieds": 0.3048}
 AVANTS = ("+x", "−x", "+y", "−y")
@@ -105,9 +106,11 @@ class Coque3D:
             bas, haut = y.min(), y.max()
         else:
             self.entraxe = None
-        quille = y.ravel()[F[..., 2].argmin()]                     # y du point le plus bas
-        place = (quille - bas) / (haut - bas)
-        if place < 0.1 or place > 0.9:                             # le bas de la coque est sur un bord : c'est une moitié
+        z, N = F[..., 2], np.cross(F[:, 1] - F[:, 0], F[:, 2] - F[:, 0])
+        flancs = N[:, 1].sum() / np.abs(N[:, 1]).sum() * np.sign((N[:, 2] * (z.mean(1) - z.max())).sum())          # 1 ou -1 si tous les flancs regardent du même côté, 0 pour une coque entière
+        fond = y[z < z.min() + 0.01 * np.ptp(z)].mean()            # y moyen du bas de la coque
+        place = (fond - bas) / (haut - bas) if abs(flancs) < 0.5 else float(flancs < 0)
+        if place < 0.1 or place > 0.9:                             # flancs d'un seul côté, ou bas de la coque sur un bord : c'est une moitié
             plan = bas if place < 0.1 else haut
             reflet = F[:, ::-1] * [1, -1, 1] + [0, 2 * plan, 0]
             F = np.concatenate([F, reflet])
@@ -118,6 +121,13 @@ class Coque3D:
         self.L, self.creux = np.ptp(self.F[..., 0]), self.F[..., 2].max()
         if not 0.1 < self.creux / self.L * 5 < 5:
             self.remarques.append("Proportions étranges pour une coque : vérifie l'unité, le sens de l'avant et que l'axe z du fichier monte.")
+
+    def basculer(self, assiette):
+        """La même coque, étrave levée de « assiette » degrés."""
+        a, x, z, coque = radians(assiette), self.F[..., 0] - self.L / 2, self.F[..., 2], copy(self)
+        F = np.stack([x * cos(a) - z * sin(a), self.F[..., 1], x * sin(a) + z * cos(a)], -1)
+        coque.F = F - [F[..., 0].min(), 0, F[..., 2].min()]
+        return coque
 
     def flotter(self, masse, gite=0.0, depart=None):
         """(facettes sous l'eau, z depuis l'eau ; intégrales ; hauteur de l'eau) pour cette masse (kg). gite en degrés, vers y positif."""
@@ -255,7 +265,10 @@ def multicoque_3d(coque, masse, y_axe, parts=(0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1
         if p == 1.0:
             plein, notes = m, alertes
         demi = m if p <= 0.55 else demi                            # à plat, chaque coque porte la moitié : c'est cette carène qu'on dessine
-    return dict(L=plein["Lwl"], x_etrave=plein["x_avant"], z_portance=plein["z_B"]), charges, {"vitesses": [float(v) for v in vitesses], "R": vagues}, {**coque.silhouettes(demi["eau"], y_axe), **coque.carene(demi, y_axe)}, notes
+    V = 0.6 * (G * plein["Lwl"]) ** 0.5                            # effet de l'assiette : à une vitesse courante au près, coque sous le vent chargée à 85 % de la masse
+    (R0, A0), (R1, A1), (R2, A2) = ((michell(*m["grille"], V), m["A_tableau"]) for a in (0.0, -0.5, 0.5) for m in [coque.basculer(a).mesurer(0.85 * masse)[0]])
+    assiette = dict(k_vagues=100 * (R1 - R2) / R0, k_tableau=100 * (A2 - A1) / A0 if A0 > 0.02 * plein["A_maitre"] else 0.0)          # tableau sous l'eau de moins de 2 % du maître-couple : négligé
+    return dict(L=plein["Lwl"], x_etrave=plein["x_avant"], z_portance=plein["z_B"], **assiette), charges, {"vitesses": [float(v) for v in vitesses], "R": vagues}, {**coque.silhouettes(demi["eau"], y_axe), **coque.carene(demi, y_axe)}, notes
 
 
 def appendice_3d(F, role):

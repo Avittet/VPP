@@ -7,12 +7,14 @@ import pytest
 
 from creer_fiches import LIVREES, VPP
 from test_hydrostatique import WIGLEY, demi_wigley, nappe, stl
+from test_plan_voilure import dxf, polyligne
 from vpp import fiche
 from vpp.appendices import TIRANT_EFFECTIF
 from vpp.bateau import construire, lire_fiche
 from vpp.equilibre import resoudre, sorties
 from vpp.reperes import DEG, G, NOEUD, RHO_EAU
 from vpp.tables import lire_csv
+from vpp.voiles import contours
 
 mo = pytest.importorskip("marimo")
 from vpp import affichage, dessins  # noqa: E402 : après la vérification de marimo
@@ -35,7 +37,7 @@ class Fichiers(mo.ui.file):
         return self._remplis
 
 
-def ouvrir(monkeypatch, depart="YD-41", page="Bateau", voilure="foc", TWS=12, TWA=45, tables=(), actives=False, ouvert=0, memoire=None, stl_coque=None, stl_appendice=None, place=False):
+def ouvrir(monkeypatch, depart="YD-41", page="Bateau", voilure="foc", TWS=12, TWA=45, tables=(), actives=False, ouvert=0, memoire=None, stl_coque=None, stl_appendice=None, plan=None, place=False):
     """Exécute la page avec cette fiche (ou ce bateau livré) et ces choix. Renvoie les variables qu'elle a calculées ; « recues » : les fiches que ses boutons ont écrites."""
     monkeypatch.chdir(VPP)
     import app as page_marimo
@@ -44,7 +46,7 @@ def ouvrir(monkeypatch, depart="YD-41", page="Bateau", voilure="foc", TWS=12, TW
     voilures = {"grand-voile et foc": "foc", "grand-voile et spi": "spi"}
     r = page_marimo.app.run(defs=dict(
         voilure_ui=ui.dropdown(voilures, value=next(n for n, v in voilures.items() if v == voilure)), TWS_ui=ui.slider(4, 30, 1, value=TWS), TWA_ui=ui.slider(30, 175, 1, value=TWA), page_ui=ui.tabs({p: "" for p in PAGES}, value=page),
-        molette_ui=ui.switch(value=True), tables_ui=Fichiers(tables if isinstance(tables, dict) else {n: (VPP / "public" / n).read_bytes() for n in tables}), tables_actives=ui.switch(value=actives), stl_coque_ui=Fichiers(stl_coque or {}), stl_appendice_ui=Fichiers(stl_appendice or {}),
+        molette_ui=ui.switch(value=True), tables_ui=Fichiers(tables if isinstance(tables, dict) else {n: (VPP / "public" / n).read_bytes() for n in tables}), tables_actives=ui.switch(value=actives), stl_coque_ui=Fichiers(stl_coque or {}), stl_appendice_ui=Fichiers(stl_appendice or {}), plan_ui=Fichiers(plan or {}),
         unite_ui=ui.dropdown(["devinée"], value="devinée"), avant_ui=ui.dropdown(["deviné"], value="deviné"), place_ui=ui.checkbox(value=place),
         get_depart=lambda: d, set_depart=recues.append, get_avant=lambda: None, set_avant=rien, get_message=lambda: messages[-1] if messages else ("", []), set_message=messages.append, get_ouvert=lambda: ouvert, set_ouvert=rien,
         get_memoire=lambda: memoire or {}, set_memoire=rien))[1]
@@ -56,6 +58,32 @@ def ouvrir(monkeypatch, depart="YD-41", page="Bateau", voilure="foc", TWS=12, TW
 def test_chaque_page(monkeypatch, bateau, page):
     r = ouvrir(monkeypatch, bateau, page, memoire={"vents": ["12 nds"]})
     assert r["resultat"].converge and not r["refus"] and not r["manque"]
+
+
+def tout_compter(d):
+    """La fiche avec tous les termes facultatifs comptés à la fois : rugosité, jonctions, vagues de mer, effet de l'assiette, vagues du foil, embase."""
+    coque = d["coques" if d["bateau"]["type"] == "multicoque" else "coque"]
+    coque.update(rugosite=60.0, **(dict(k_vagues=20.0, k_tableau=70.0) if "k_vagues" in coque else {}))
+    for l in d["appendices"]:
+        l["rugosite"] = 20.0
+    d["appendices"].append(fiche.ligne_vierge("appendices", nom="embase", role="embase", x=0.2 * fiche.longueur(d), z=-0.1, c_haut=0.25, b=0.35, epaisseur=0.24, moyeu=0.14))
+    for x in construire(d).tous:
+        for t, c in getattr(x, "composantes", {}).items():
+            if x.choix[t] is None and t != "coque planante":                                 # elle remplace d'autres résistances
+                d["methodes"]["coques" if x.nom.startswith("coque") else x.nom, t] = c.methodes[0].nom
+    return d
+
+
+@pytest.mark.parametrize("page", ["Voiles", "Appendices", "Coques", "Équilibre"])
+@pytest.mark.parametrize("bateau", list(LIVREES))
+def test_tous_les_termes_a_la_fois(monkeypatch, bateau, page):
+    """Aucun onglet ne se vide quand tout est compté, et le bateau va moins vite."""
+    d = tout_compter(LIVREES[bateau]())
+    r = ouvrir(monkeypatch, d, page, ouvert=len(d["appendices"]) - 1)
+    parts = r["resultat"].efforts
+    assert r["resultat"].converge and not r["manque"] and not r["erreur"]
+    assert all({"frottement", "rugosité", "forme", "vagues", "culot", "vagues de mer"} <= set(v[1]["parts"]) for n, v in parts.items() if n.startswith("coque")) and (parts["embase"][1]["trainee"] > 0 or bateau == "Moth")          # en vol, son embase est hors de l'eau
+    assert vitesse(construire(d)) < vitesse(construire(LIVREES[bateau]()))
 
 
 @pytest.mark.parametrize("page", ["Fardage", "Coques", "Équilibre"])
@@ -136,12 +164,12 @@ def test_ajouter_et_retirer_un_appendice(monkeypatch, bateau):
     """Le bouton + ajoute un appendice aux cases vides : le VPP attend qu'elles soient remplies. Le retirer redonne le bateau de départ."""
     d = LIVREES[bateau]()
     r = ouvrir(monkeypatch, d, "Appendices")
-    for role in ("quille", "dérive", "safran", "bulbe"):
+    for role in ("quille", "dérive", "safran", "bulbe", "embase"):
         cliquer(r["ajouts"][role])
         plus = r["recues"][-1]
         l = plus["appendices"][-1]
         assert l["role"] == role and l["nom"] not in [a["nom"] for a in d["appendices"]] and l["c_haut"] is None and list(fiche.manques(plus)) == ["Appendices"]
-        l.update(x=0.5 * fiche.longueur(d), z=-0.5, c_haut=0.5, c_bas=0.4, b=0.8, epaisseur=0.12, k_miroir=2.0)
+        l.update(x=0.5 * fiche.longueur(d), z=-0.5, c_haut=0.5, c_bas=0.4, b=0.8, epaisseur=0.12, k_miroir=2.0, moyeu=0.14)
         s = ouvrir(monkeypatch, plus, "Appendices", ouvert=len(plus["appendices"]) - 1)
         assert s["resultat"].converge and len(s["titres"]) == len(plus["appendices"])
         cliquer(s["retraits"]["appendices"])
@@ -220,6 +248,23 @@ def test_appendice_en_3d(monkeypatch):
         l = r["recues"][-1]["appendices"][0]
         assert {k: l[k] for k in voulu} == pytest.approx(voulu, rel=0.03) and l["epaisseur"] == pytest.approx(epaisseur, rel=0.02)
         assert (l["x"], l["z"]) == (pytest.approx((6.0, -0.4), abs=0.02) if place else (None, None))
+
+
+def test_plan_de_voilure_dans_la_page(monkeypatch):
+    """Un DXF lu, dessiné et mesuré depuis la page : les cases des voiles sont remplies, avec leur source ; les menus laissent en retirer une. Un mauvais fichier est refusé avec un message."""
+    d = LIVREES["YD-41"]()
+    plan = {"voiles.dxf": dxf([e for c in contours(d["voiles"]).values() for e in polyligne(c)], 6)}
+    vide = {**d, "voiles": {**fiche.vierge()["voiles"], **{k: d["voiles"][k] for k in ("reglable", "flat_min", "ris_min")}}}
+    r = ouvrir(monkeypatch, vide, "Voiles", plan=plan, place=True)
+    assert not r["erreur_plan"] and r["resultat"] is None and [m.value for m in r["roles_ui"].elements.values()] == [0, 1, None]
+    cliquer(r["mesurer"])
+    n = r["recues"][-1]
+    assert not fiche.manques(n) and "voiles.dxf" in n["sources"]["voiles"]["P"] and "46,64 m²" in r["messages"][-1][1][0]
+    assert vitesse(construire(n)) == pytest.approx(vitesse(construire(d)), rel=1e-3)
+    figure = dessins.contours_lus(r["plan"].voiles, {0: "grand-voile"}, "essai")
+    assert [t["name"] for t in figure.traces][:2] == ["grand-voile", "n° 2"] and figure.html()
+    r = ouvrir(monkeypatch, "YD-41", "Voiles", plan={"photo.dxf": b"pas un plan"})
+    assert "photo.dxf" in r["erreur_plan"] and r["plan"] is None and r["mesurer"]._args.args["disabled"] and r["resultat"].converge
 
 
 def test_fichier_3d_illisible(monkeypatch):

@@ -4,12 +4,14 @@
 Chaque figure est une description (listes et dictionnaires) que la bibliothèque Plotly, déjà présente dans la page, dessine dans le navigateur.
 Orange : vent ; bleu acier : eau ; bleu nuit : table importée ; gris : autres méthodes, pour comparer.
 """
+from itertools import cycle
 from math import cos, hypot, pi, sin, sqrt
 
 import marimo as mo
 import numpy as np
 from marimo._plugins.core.web_component import build_stateless_plugin
 
+from .appendices import SANS_PORTANCE
 from .fiche import longueur as longueur_de
 from .reperes import DEG, G, NOEUD, RHO_EAU, produit, repere_bateau
 from .voiles import aire_et_centre, contours
@@ -187,11 +189,10 @@ def apercu(element, bateau, resultat, tables):
 
 def _voiles(v, bateau, resultat, table):
     r, e = resultat.efforts["voiles"][1], resultat.etat
-    surfaces, _, haut = v.plan(e.ris)
     fig = Figure(2)
     gauche, droite = fig.vues
     angles = list(range(10, 181, 2))
-    polaire = [v.coefficients(a, 1.0, surfaces, haut) for a in angles]
+    polaire = [v.coefficients(a, 1.0, e.ris) for a in angles]
     courbes = [("C<sub>L</sub>, VPP", angles, [p["CL"] for p in polaire], ORANGE, "-", 2.4), ("C<sub>D</sub>, VPP", angles, [p["CD"] for p in polaire], ORANGE, "--", 2.4)]
     if table:
         courbes += [(f"C<sub>{c[1]}</sub>, table", table["AWA_deg"], table[c], NUIT, ":", 1.6) for c in ("CL", "CD")]
@@ -200,7 +201,7 @@ def _voiles(v, bateau, resultat, table):
     gauche.point(r["AWA"], r["CL"], "C<sub>L</sub> du bateau", False)
     gauche.point(r["AWA"], r["CD"], "C<sub>D</sub> du bateau", False)
     droite.titres(f"Quand on aplatit les voiles, AWA de {r['AWA']:.0f}°", "coefficient de traînée C<sub>D</sub>", "coefficient de portance C<sub>L</sub>")
-    plat = [v.coefficients(r["AWA"], f, surfaces, haut) for f in np.linspace(0.3, 1, 15)]
+    plat = [v.coefficients(r["AWA"], f, e.ris) for f in np.linspace(0.3, 1, 15)]
     droite.trace([p["CD"] for p in plat], [p["CL"] for p in plat], ORANGE, 2.4, nom="flat de 0,3 à 1")
     droite.texte(plat[0]["CD"], plat[0]["CL"], "flat = 0,3", BRUN, dx=8)
     droite.texte(plat[-1]["CD"], plat[-1]["CL"], "flat = 1", BRUN, dx=-10, dy=8, ancre="right")
@@ -232,13 +233,13 @@ def _fardage(f, bateau, resultat, table):
 def _appendice(a, bateau, resultat, table):
     r, e = resultat.efforts[a.nom][1], resultat.etat
     r = r if r["S"] else dict(r, S=a.geometrie["S"], AR=a.geometrie.get("AR_eff"))              # hors de l'eau : ses courbes s'il y était
-    fig = Figure(1 if a.role == "bulbe" else 2, ecart=0.1)
+    fig = Figure(2 if a.porte else 1, ecart=0.1)
     gauche, droite = fig.vues[0], fig.vues[-1]
-    if a.role == "bulbe":
-        gauche.titres("Un bulbe ne porte pas : traînée selon la vitesse (N)", "vitesse (nds)")
+    if not a.porte:
+        gauche.titres(f"{'Un bulbe' if a.role == 'bulbe' else 'Une embase'} ne porte pas : traînée selon la vitesse (N)", "vitesse (nds)")
         vitesses = np.linspace(0.3, 1.6, 30) * e.vitesse
         parts = [a.trainees(dict(V=v, S=a.geometrie["S"], CL=0.0, incidence=0.0)) for v in vitesses]
-        gauche.courbes([("total", vitesses / NOEUD, [sum(p.values()) for p in parts], ACIER, "-", 2.6)] + [(k, vitesses / NOEUD, [p[k] for p in parts], CLAIR, "-", 1.8) for k in parts[0]])
+        gauche.courbes([("total", vitesses / NOEUD, [sum(p.values()) for p in parts], ACIER, "-", 2.6)] + [(k, vitesses / NOEUD, [p[k] for p in parts], CLAIR, "-", 1.8) for k in parts[0] if len(parts[0]) > 1])
         gauche.point(e.vitesse / NOEUD, r["trainee"])
         return fig
     q = 0.5 * RHO_EAU * r["V"] ** 2 * r["S"]
@@ -276,7 +277,7 @@ def _coque(coque, bateau, resultat, table):
     vitesses = np.linspace(0.2 * vmax, vmax, 26)
     repere, charge = repere_bateau(e.derive, e.gite, e.assiette, 0.0, bateau.pivot), bateau.masse / len(bateau.coques) if e.vol else details["charge"]
     parts = [next(coque.efforts(e._replace(vitesse=v, vol=False), repere, charge, charge))[2]["resistances"] for v in vitesses]
-    teintes = iter((CLAIR, GRIS, CLAIR, GRIS, CLAIR, GRIS))
+    teintes = cycle((CLAIR, GRIS))                                                          # le nom est écrit au bout de chaque courbe : la couleur ne sert qu'à séparer les voisines
     gauche.titres(f"Résistance de la {coque.nom} (N)" + (", si elle touchait l'eau" if e.vol else ", selon la vitesse"), "vitesse (nds)")
     gauche.courbes([("total", vitesses / NOEUD, [sum(p.values()) for p in parts], ACIER, "-", 2.6)] + [(_souple(k), vitesses / NOEUD, [p[k] for p in parts], next(teintes), "-", 1.8) for k in parts[0]])
     gauche.point(e.vitesse / NOEUD, sum(details["resistances"].values()), "en vol", ecrit=e.vol)
@@ -343,6 +344,8 @@ def _recul(a):
 def _aileron(l):
     """(repère dans le bateau, contour dans ce repère) d'un appendice de la fiche ; None s'il manque une dimension ou sa place."""
     bulbe = l["role"] == "bulbe"
+    if l["role"] == "embase":
+        l = {**l, "c_bas": l["c_haut"]}
     if None in (l["x"], l["z"], l["c_haut"], l["b"]) or not bulbe and l["c_bas"] is None:
         return None
     sens = -1 if l["role"] == "foil" and (l["cant"] or 0.0) < 0 else 1                       # calage d'un foil : positif, il porte vers le haut
@@ -488,7 +491,7 @@ def plan_du_bateau(d, voilure="foc", etat=None, forces=()):
         cote.marque(p[0], p[2], "centre de gravité", NUIT, 13, "cross-thin", dict(color=NUIT, width=2.5))
         cote.texte(p[0], p[2], "G", NUIT, dx=9, dy=8)
     for l in d["appendices"] if not forces else ():
-        if l["role"] != "bulbe" and "au vent" not in (l["nom"] or "") and (a := _aileron(l)):
+        if l["role"] not in SANS_PORTANCE and "au vent" not in (l["nom"] or "") and (a := _aileron(l)):
             x, _, z = repere.point(a[0].point((-_recul(l) - l["c_bas"], 0, -l["b"])))
             cote.texte(x, z, (l["nom"] or "appendice").replace(" sous le vent", ""), ACIER, dx=-6, dy=-6, ancre="right")
     _cadrer(cote, vus, (0.06, 0.04))
@@ -631,7 +634,21 @@ def dessin_appendice(l):
     haut.titres(f"{l['nom'] or 'appendice'}, {'à plat' if l['role'] == 'foil' else 'vu de côté'}", "le long de la corde, vers l'avant (m)", "le long de l'envergure (m)" if l["role"] == "foil" else "sous la coque (m)", True)
     coupe.titres("Vu de dessus" if bulbe else "Coupe en haut", "le long de la corde, vers l'avant (m)", "épaisseur (m)", True)
     vus, vus2 = [], []
-    if bulbe:
+    if l["role"] == "embase":
+        if c0 and b:
+            moyeu, helice = l["moyeu"] or 0.12, l["helice"] or 0.0
+            haut.trace([0, -c0, -c0, 0, 0], [0, 0, -b, -b, 0], ACIER, 1.8, nom="embase", fond=0.2)
+            haut.trace([c0 / 4, -1.25 * c0, -1.25 * c0, c0 / 4, c0 / 4], [-b - moyeu / 2, -b - moyeu / 2, -b + moyeu / 2, -b + moyeu / 2, -b - moyeu / 2], ACIER, 1.8, nom="moyeu", fond=0.3)
+            if helice:
+                haut.trace([-1.3 * c0] * 2, [-b - helice / 2, -b + helice / 2], BRUN, 3.0, nom="hélice fixe")
+            _cote(haut, (c0 / 2, 0), (c0 / 2, -b), f"hauteur {m('b')}", dx=6)
+            vus = [(-1.4 * c0, -b - max(helice, moyeu) / 2), (1.6 * c0, 0)]
+            if ep:
+                p = [(x * c0, y * c0) for x, y in _profil(ep)]
+                coupe.trace([x for x, _ in p + p[:1]], [y for _, y in p + p[:1]], ACIER, 1.8, nom="coupe", fond=0.2)
+                coupe.texte(-0.5 * c0, max(y for _, y in p), f"épaisseur {_fr(1000 * ep * c0)} mm", GRIS, dy=12, ancre="center")
+                vus2 = p
+    elif bulbe:
         if c0 and b:
             t = np.linspace(0, 2 * pi, 61)
             haut.trace(-c0 / 2 + c0 / 2 * np.cos(t), b / 2 * np.sin(t), ACIER, 1.8, nom="bulbe", fond=0.2)
@@ -800,6 +817,21 @@ def silhouette(contours_3d, titre):
     vue.trace([p[0] for p in pts], [p[1] for p in pts], ACIER, 1.6, nom="de dessus", fond=0.13)
     _cadrer(vue, [(x, z) for x, _, z in cote] + pts)
     vue.texte(max(x for x, *_ in cote), max(z for *_, z in cote), "avant", NUIT, dx=-4, dy=12, ancre="right", taille=12)
+    return fig
+
+
+def contours_lus(voiles, noms, titre):
+    """Vérification d'un plan de voilure : chaque contour lu, vu de côté, l'avant à droite. noms : {numéro : à quoi il sert}."""
+    fig = Figure(1, hauteur=430)
+    vue, vus = fig.vues[0], []
+    vue.titres(titre, "x, vers l'avant (m)", "m", True)
+    for k, v in enumerate(voiles):
+        x, z = [*v.contour[:, 0], v.contour[0, 0]], [*v.contour[:, 1], v.contour[0, 1]]
+        vue.trace(x, z, ORANGE if k in noms else GRIS, 1.8, nom=noms.get(k, f"n° {k + 1}"), fond=0.15 if k in noms else 0.0)
+        _, cx, cz = aire_et_centre([tuple(p) for p in v.contour])
+        vue.texte(cx, cz, f"n° {k + 1}<br>{noms.get(k, 'pas utilisé')}", NUIT, ancre="center")
+        vus += list(zip(x, z))
+    _cadrer(vue, vus)
     return fig
 
 

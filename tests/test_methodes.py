@@ -6,16 +6,17 @@ from math import cos, isfinite, pi, radians, sqrt
 import numpy as np
 import pytest
 
+import ligne_portante
 from vpp import appendices, coques, fardage, frottement, vent, voiles
-from vpp.appendices import AILE_TRES_COURTE, ALLONGEMENT, LIGNE_PORTANTE, TIRANT_EFFECTIF, WHICKER_FEHLNER
+from vpp.appendices import AILE_TRES_COURTE, ALLONGEMENT, EMBASE_FIXE, EMBASE_REPLIABLE, JONCTION, LIGNE_PORTANTE, TIRANT_EFFECTIF, WHICKER_FEHLNER
 from vpp.coques import COQUE_PLANANTE, GITE_DELFT, LACET_KEUNING, STABILITE_DELFT, SURFACE_DELFT, VAGUES_DE_MER, VAGUES_DELFT, VAGUES_MICHELL, integrale_estimee, integrale_sections, michell
 from vpp.ecriture import symbole
 from vpp.fardage import FARDAGE_ORC
 from vpp.fiche import CHAMPS
-from vpp.frottement import APPENDICE_ORC, FORME_HOERNER, FORME_ORC, HUGHES_1954, ITTC_1957, LOI_DU_MUR, LOI_EN_PUISSANCE
+from vpp.frottement import APPENDICE_ORC, FORME_HOERNER, FORME_ORC, HUGHES_1954, ITTC_1957, LOI_DU_MUR, LOI_EN_PUISSANCE, RUGOSITE
 from vpp.methode import Methode
 from vpp.reperes import G, NOEUD, NU_EAU
-from vpp.voiles import PROPORTIONS, contours, mesurer
+from vpp.voiles import C_VIDE, INDUITE_ORC, INDUITE_VIDE, K_VIDE, PROPORTIONS, Z_VIDE, contours, mesurer
 
 METHODES = list({id(m): m for module in (vent, voiles, fardage, frottement, appendices, coques) for m in vars(module).values() if isinstance(m, Methode)}.values())
 YD41 = dict(volume=6.3, Lwl=11.9, Bwl=3.18, Tc=0.4, LCB=6.468, LCF=6.812, Cp=0.56, Cm=0.715, Aw=26.34)
@@ -51,6 +52,15 @@ def test_equation_2_61_integree_pas_a_pas():
     integrale = np.sum((lam[1:] ** 2 + lam[:-1] ** 2) / 2 * np.diff(Rn_theta(lam)))
     r = LOI_DU_MUR(V=1.0, L=integrale * NU_EAU, Sm=1.0, nu=NU_EAU, rho=1025.0)
     assert r["lam"] == pytest.approx(30, abs=1e-4) and r["Cf"] == pytest.approx(2 * Rn_theta(30) / integrale, rel=1e-4)
+
+
+@pytest.mark.parametrize("L, schlichting", [(50, 0.00259), (100, 0.00232), (150, 0.00218)])
+def test_rugosite_contre_le_tableau_de_faltinsen(L, schlichting):
+    """Faltinsen 2005, tableau 2.3 : plaque rugueuse de Schlichting, grains de 150 µm, 20 m/s. White passe 4 à 5 % dessous. Une paroi lisse ou un bateau arrêté n'ajoute rien."""
+    v = dict(V=20.0, L=L, nu=1e-6, Rf=1.0)
+    assert RUGOSITE(ks=150.0, **v)["Cf_r"] == pytest.approx(schlichting, rel=0.05)
+    assert RUGOSITE(ks=0.0, **v)["R"] == 0 and RUGOSITE(ks=150.0, **{**v, "V": 0.0})["R"] == 0
+    assert 0 < RUGOSITE(ks=60.0, **v)["R"] < RUGOSITE(ks=150.0, **v)["R"]
 
 
 # ------------------------------------------------------------------------------------------------ série de Delft
@@ -116,7 +126,41 @@ def test_proportions_mesurees_sur_le_contour():
     assert PROPORTIONS(**mesurer(ronde))["rond"] == pytest.approx((haut / (0.375 * 12 * 3.2) - 1) / 0.844)
 
 
+def test_plafond_de_la_hauteur_effective():
+    """Sans vide sous les voiles : √2 × leur hauteur, centre à 4/(3π) ; avec un vide : solution exacte de deux plaques alignées, par les intégrales elliptiques, à 0,6 % près. Les trois courbes sont celles que refait tests/outils/ligne_portante.py."""
+    from scipy.special import ellipe, ellipk
+    assert (K_VIDE(0), Z_VIDE(0)) == pytest.approx((sqrt(2), 4 / (3 * pi)), rel=1e-3)
+    for v in ligne_portante.VIDES:
+        assert K_VIDE(v) == pytest.approx(2 * sqrt((1 + v**2) / 2 - ellipe(1 - v**2) / ellipk(1 - v**2)), rel=6e-3)
+    for v, *refaites in zip((0, 0.01, 0.1), *ligne_portante.courbes((0, 0.01, 0.1))):
+        assert refaites == pytest.approx([c(v) for c in (K_VIDE, Z_VIDE, C_VIDE)], rel=1e-3)
+
+
+def test_trainee_induite_avec_le_reflet_du_pont():
+    """La formule de la page égale la ligne portante refaite pour ce vide et ce centre de voilure ; elle ne dépasse jamais la hauteur effective de l'ORC."""
+    v = {**INDUITE_VIDE.exemple(), "AWA": 25.0, "h_voiles": 24.0, "z_pied": 4.0}
+    for jour, z_centre in ((0.0, 12.5), (0.0, 10.0), (0.4, 12.0), (2.0, 11.0), (4.0, 12.0)):
+        H = 20 + jour
+        h = H * ligne_portante.minimum(jour / H, (z_centre - 4 + jour) / H)[0]
+        r = INDUITE_VIDE(**{**v, "jour": jour, "z_centre": z_centre})
+        assert r["h_max"] == pytest.approx(h, rel=0.01) and r["h_max"] < sqrt(2) * H and r["CDi"] == pytest.approx(v["CL"] ** 2 * v["S"] / (pi * min(h, r["h_orc"]) ** 2), rel=0.02)
+        orc = INDUITE_ORC(**{k: {**v, "jour": jour, "z_centre": z_centre}[k] for k in INDUITE_ORC.entrees})
+        assert r["CDi"] >= orc["CDi"] * (1 - 1e-9)
+    ouvert = {**v, "jour": 0.0, "z_centre": 12.5, "AWA": 120.0}                              # voiles choquées : l'ORC est la plus petite, elle décide
+    assert INDUITE_VIDE(**ouvert)["CDi"] == pytest.approx(INDUITE_ORC(**{k: ouvert[k] for k in INDUITE_ORC.entrees})["CDi"])
+
+
 # ------------------------------------------------------------------------------------------------ appendices
+def test_jonction_et_embase_a_la_main():
+    """Hoerner d'après Day 2019 : (17 · 0,13² − 0,05) · t² ; rien pour un profil très mince. ORC, éq. 6.16 et 6.24 à 6.29, pour une embase de 6 × 35 cm et un moyeu de 14 cm."""
+    q = 0.5 * 1025 * 4.0**2
+    assert JONCTION(V=4.0, epaisseur=0.13, t_haut=0.10, rho=1025.0)["R"] == pytest.approx(q * 0.01 * 0.2373) and JONCTION(V=4.0, epaisseur=0.05, t_haut=0.10, rho=1025.0)["R"] == 0
+    embase = dict(V=4.0, e_embase=0.06, b=0.35, moyeu=0.14, part=1.0, rho=1025.0)
+    support = 0.06 * 0.06 * 0.28
+    assert [EMBASE_REPLIABLE(pales=n, **embase)["R"] for n in (2, 3, 4)] == pytest.approx([q * 0.81 * (support + k * 0.112**2) for k in (0.40, 0.42, 0.44)])
+    assert [EMBASE_FIXE(pales=n, helice=0.45, **embase)["R"] for n in (2, 3, 4)] == pytest.approx([q * 0.81 * (support + k * 0.45**2) for k in (0.10, 0.12, 0.144)])
+
+
 def test_portances_se_rejoignent():
     """Whicker-Fehlner rejoint la ligne portante aux grands allongements et l'aile très courte aux petits, à 10 % près."""
     wf = lambda A: WHICKER_FEHLNER(incidence=3, AR_eff=A, fleche=0)["CL"]

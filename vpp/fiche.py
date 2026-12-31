@@ -82,6 +82,8 @@ _CARENE, _VISQUEUX, _PLANANTE, _GZ = "Forme de la coque, sans appendices", "Frot
 _CD = "ORC, table 5.11 : coque 0,816 (0,6 à 0,7 en soufflerie, Fossati, p. 124) ; mât avec sa voile 0,4 de face et 0,6 de côté, nu 0,8, dans un fourreau 0,15 (Day 2017) ; câbles 1,0, plus 0,2 pour des barres de flèche"
 _PLACE, _DIMENSIONS, _REGLAGE, _PROFIL = "Place dans le bateau", "Dimensions", "Réglage : le VPP choisit le meilleur calage dans cette plage", "Profil"
 PLACE = ("x", "y", "z", "cant", "rake", "calage")
+_RUGOSITE = lambda groupe="": Champ("rugosité de la surface, en grains de sable équivalents", "µm", (1, 60), "1 : métal poli ; 60 : antifouling (Faltinsen, p. 31)", "0 : surface lisse", groupe, nul=True)
+_GYR = lambda groupe="": Champ("rayon de giration en tangage / longueur, pour les vagues de mer", "", (0.20, 0.32), f"{ORC_}, table 6.2, p. 76", "0,25", groupe)
 
 CHAMPS = {
     "bateau": dict(
@@ -109,6 +111,7 @@ CHAMPS = {
         MUW=Champ("largeur aux sept huitièmes", "m", _fois(0.12, 0.21, _v("E")), f"0,12 à 0,21 × E sur 3 {FICHES}, sans têtière large", "chute droite", _GV),
         MHB=Champ("largeur de la têtière, en haut", "m", _fois(0, 0.46, _v("E")), "0 pour une voile pointue ; 0,36 × E sur le Gunboat 48, 0,46 dans S2", "0, voile pointue", _GV, nul=True),
         quete=Champ("inclinaison du mât vers l'arrière", "°", (0, 11), "0 : mât vertical ; 11° : Laser", "0", _GV, signe=True),
+        jour=Champ("vide sous les voiles, entre leur pied et ce qui arrête l'air : pont, nacelle ou filet", "m", vide="0 : elles ferment le passage", groupe=_GV, nul=True),
         S_gv=Champ("vraie surface de la grand-voile", "m²", vide="celle du contour dessiné", groupe=_GV),
         I=Champ("hauteur I du foc, de son amure à sa tête", "m", _fois(0.84, 1.05, _v("P")), f"0,84 à 1,05 × P sur 7 {REELS}", groupe=_FOC),
         J=Champ("base J : du mât à l'amure du foc", "m", _fois(0.28, 0.40, _v("I")), f"0,28 à 0,40 × I sur 7 {REELS}", groupe=_FOC),
@@ -140,15 +143,20 @@ CHAMPS = {
         I_L=Champ("inertie de la flottaison en longueur", "m⁴", vide="estimée avec une flottaison en parabole : Aw × Lwl² / 20", groupe=_CARENE),
         S0=Champ("surface mouillée, coque droite", "m²", vide="formule de la série de Delft", groupe=_VISQUEUX),
         k=Champ("facteur de forme k", "", (0.05, 0.45), f"0,05 ({ORC_}, p. 58) ; 0,2 à 0,45 mesurés sur des coques rapides (Molland 1996, dans Faltinsen, p. 42)", "0,05", _VISQUEUX, nul=True),
+        rugosite=_RUGOSITE(_VISQUEUX),
         A_tableau=Champ("partie du tableau sous l'eau, à l'arrêt", "m²", vide="0, tableau hors de l'eau", groupe=_VISQUEUX, nul=True),
         I0=Champ("intégrale de h²·C, pour le couple de lacet", "m³", vide="estimée avec une ligne de quille parabolique", groupe=_VISQUEUX),
-        GYR=Champ("rayon de giration en tangage / longueur", "", (0.20, 0.32), f"{ORC_}, table 6.2, p. 76", "0,25", _VISQUEUX),
+        GYR=_GYR(_VISQUEUX),
         B=Champ("largeur au bouchain", "m", vide="largeur à la flottaison", groupe=_PLANANTE),
         beta=Champ("relevé de varangue : pente du V de la carène", "°", (10, 15), "vedettes rapides (Faltinsen, chap. 9)", "10°", _PLANANTE, nul=True),
         z_ref=Champ("hauteur du centre de gravité pour laquelle la courbe de redressement est tracée", "m", vide="celle du bateau : la courbe est prise telle quelle", groupe=_GZ, signe=True)),
     "coques": dict(
         L=Champ("longueur à la flottaison d'une coque", "m"),
         k=Champ("facteur de forme k", "", (0.05, 0.65), "0,2 à 0,65 mesurés sur des coques rapides et des catamarans (Molland 1996, dans Faltinsen, p. 42) ; 0,30 dans S2", nul=True),
+        rugosite=_RUGOSITE(),
+        k_vagues=Champ("vagues : ce que leur résistance gagne par degré d'étrave enfoncée", "%", vide="l'assiette ne change pas la résistance ; calculé par la mesure d'une coque en 3D", signe=True),
+        k_tableau=Champ("tableau immergé : ce que son aire perd par degré d'étrave enfoncée", "%", vide="0 ; calculé par la mesure d'une coque en 3D", signe=True),
+        GYR=_GYR(),
         x_etrave=Champ("x où s'applique la portance de la coque", "m", vide="la longueur : à l'étrave (S2)"),
         z_portance=Champ("hauteur du centre de carène, négative sous l'eau", "m", vide="la moitié du tirant d'eau", signe=True)),
     "fardage": dict(
@@ -174,7 +182,11 @@ CHAMPS = {
         CL0=Champ("portance à incidence nulle CL0", "", (0, 0.71), "0 : profil symétrique ; 0,24 / 0,48 / 0,71 : NACA 2412 / 4412 / 6412 (XFOIL, S2)", "0, profil symétrique", _PROFIL, signe=True),
         cp_corde=Champ("place de la force sur la corde", "", (0.25, 0.70), "0,25 : profil symétrique ; 0,40 / 0,55 / 0,70 : NACA 2412 / 4412 / 6412 à CL = 0,35 (S2, profils minces)", "0,25", _PROFIL),
         e=Champ("facteur d'Oswald", "", (0.7, 1), "1 : portance répartie en ellipse ; 0,7 : S2", "1", _PROFIL),
-        CD0=Champ("CD du profil, si tu le connais", "", (0.006, 0.010), "0,008 : NACA 2412 à Rn = 4 millions (S2)", "calculé par le frottement et la forme", _PROFIL)),
+        CD0=Champ("CD du profil, si tu le connais", "", (0.006, 0.010), "0,008 : NACA 2412 à Rn = 4 millions (S2)", "calculé par le frottement et la forme", _PROFIL),
+        rugosite=_RUGOSITE(_PROFIL),
+        moyeu=Champ("diamètre du moyeu de l'hélice, à l'arrière", "m", (0.1, 0.2), f"plafond de l'ORC, selon la longueur ({ORC_}, éq. 6.30)", groupe=_PROFIL, pour="embase"),
+        pales=Champ("nombre de pales", "", (2, 4), "2 à 4", "2", _PROFIL, pour="embase"),
+        helice=Champ("diamètre de l'hélice", "m", vide="sert seulement si elle est fixe", groupe=_PROFIL, pour="embase")),
     "equipage": dict(
         nom=Champ("groupe", choix=("",)), masse=Champ("masse", "kg", lambda d, l: (0.0, 25.8 * L**1.4262) if (L := longueur(d)) else None, f"au plus 25,8 × longueur^1,4262 kg pour tout l'équipage ({ORC_}, éq. 4.1, p. 23)"),
         x=Champ("x", "m", signe=True), y=Champ("y au rappel, négatif au vent", "m", signe=True), z=Champ("z", "m", signe=True)),
@@ -184,6 +196,7 @@ CHAMPS = {
         A_tableau=Champ("tableau immergé", "m²", nul=True), x_carene=Champ("x du centre de carène", "m", signe=True), I_L=Champ("inertie de la flottaison en longueur", "m⁴", vide="estimée : flottaison en parabole")),
 }
 BULBE = dict(c_haut="longueur", b="hauteur", epaisseur="largeur / longueur")            # un bulbe n'a que ces dimensions
+EMBASE = dict(c_haut="longueur de l'embase, dans le sens de l'eau", b="hauteur de l'embase, de la coque à l'axe de l'hélice", epaisseur="épaisseur / longueur de l'embase")
 DEPLACEES = {("coque", "lcg"): ("bateau", "x_G")}                                        # cases des premières fiches, rangées ailleurs depuis
 UNIQUES, LISTES = ("bateau", "voiles", "coque", "coques"), ("fardage", "appendices", "equipage", "stabilite", "charges")
 ONGLETS = dict(bateau="Bateau", equipage="Bateau", voiles="Voiles", fardage="Fardage", appendices="Appendices", coque="Coques", coques="Coques", stabilite="Coques", charges="Coques")
@@ -202,7 +215,9 @@ def champs(feuille, d, ligne=None):
         tous["calage"] = tous["calage"]._replace(titre="calage : positif, le foil porte plus vers le haut")
         tous["b"] = tous["b"]._replace(titre="envergure, d'un bout à l'autre", origine="")
     if ligne and ligne.get("role") == "bulbe":
-        return {k: c._replace(titre=BULBE.get(k, c.titre), plage=(0.1, 0.25) if k == "epaisseur" else None, origine="au plus 0,25 (ORC, éq. 6.6)" if k == "epaisseur" else "") for k, c in tous.items() if k in ("nom", "role", *PLACE, *BULBE)}
+        return {k: c._replace(titre=BULBE.get(k, c.titre), plage=(0.1, 0.25) if k == "epaisseur" else c.plage if k == "rugosite" else None, origine="au plus 0,25 (ORC, éq. 6.6)" if k == "epaisseur" else c.origine if k == "rugosite" else "") for k, c in tous.items() if k in ("nom", "role", *PLACE, *BULBE, "rugosite")}
+    if ligne and ligne.get("role") == "embase":
+        return {k: c._replace(titre=EMBASE.get(k, c.titre), plage=None if k in EMBASE else c.plage, origine="" if k in EMBASE else c.origine) for k, c in tous.items() if k in ("nom", "role", "x", "y", "z", *EMBASE, "moyeu", "pales", "helice")}
     return tous
 
 
@@ -311,7 +326,7 @@ TITRES = {
     "vagues": "Multicoque : résistance de vagues d'une coque (N), une colonne par ligne de « charges ». Calculée par la théorie de Michell sur les vraies formes.",
     "stabilite": "Monocoque : bras de redressement. Sans lignes, il est calculé par la méthode de Delft avec la hauteur du centre de gravité.",
     "fardage": "Tout ce qui n'est pas une voile. Les surfaces sont calculées : hauteur × largeur vue de face, hauteur × longueur vue de côté.",
-    "appendices": "Origine d'un appendice : son bord d'attaque, là où il sort de la coque. Bulbe : corde en haut = longueur, envergure = hauteur, épaisseur / corde = largeur / longueur.",
+    "appendices": "Origine d'un appendice : son bord d'attaque, là où il sort de la coque. Bulbe : corde en haut = longueur, envergure = hauteur, épaisseur / corde = largeur / longueur. Embase d'hélice : corde en haut = longueur, envergure = hauteur jusqu'à l'axe de l'hélice.",
     "equipage": "Sa masse est déjà comptée dans la masse du bateau, équipage dans l'axe ; ici, sa place au rappel.",
     "methodes": "Méthodes choisies dans les menus de la page, quand elles diffèrent de celles que le VPP prend d'office.",
     "dessin": "Contours pour le dessin seulement. vue : côté (x, z), face (y, z) ou dessus (x, y). Donner la moitié y ≥ 0 ; le dessin fait l'autre.",

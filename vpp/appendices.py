@@ -2,10 +2,10 @@
 """Quille, dérive, safran, bulbe, foil. Formules d'abord, une par composante, puis l'élément qui les place dans le bateau."""
 from math import atan2, inf, tan
 
-from .frottement import APPENDICE_ORC, FORME_BULBE, FORME_HOERNER, FORME_ORC, METHODES, RHO
+from .frottement import APPENDICE_ORC, FORME_BULBE, FORME_HOERNER, FORME_ORC, METHODES, RHO, RUGOSITE
 from .methode import Composante, Methode
 from .reperes import DEG, G, NU_EAU, RHO_EAU, torseur_dans_route
-from .sources import BEAVER, COURS, DAY, EXCEL, FALTINSEN, HOERNER, JONES, KEUNING_1998, KEUNING_2003, KEUNING_2007, KEUNING_2009, ORC, WHICKER
+from .sources import BEAVER, COURS, DAY, DAY_2019, EXCEL, FALTINSEN, HOERNER, JONES, KEUNING_1998, KEUNING_2003, KEUNING_2007, KEUNING_2009, ORC, WHICKER
 from .tables import Courbe, colonne
 
 _V, _S, _CL = ("m/s", 3.6, "vitesse de l'eau sur l'appendice"), ("m²", 1.69, "surface d'un côté"), ("", 0.2, "coefficient de portance")
@@ -131,6 +131,25 @@ GERBE = Methode(
     R = 0.32 * 0.5*rho*V**2 * t**2        # N ; gerbe et vagues d'un appendice qui perce la surface
 """, "appendice à peu près vertical, dans le sens de l'eau")
 
+JONCTION = Methode(
+    "Jonction de deux ailes, Hoerner", "soufflerie", f"{DAY_2019}, éq. 5, p. 10, d'après {HOERNER}, p. 8-11", "traînée mesurée en plus là où deux ailes se croisent : l'eau ralentie contre chacune s'y rencontre et décolle. Elle sert ici pour un appendice qui sort de la coque", dict(
+        V=_V, epaisseur=("", 0.13, "épaisseur / corde"), t_haut=("m", 0.13, "épaisseur maximale en haut"), rho=RHO), """
+    CDt = max(17*epaisseur**2 - 0.05, 0)        #   ; coefficient de traînée rapporté à l'épaisseur au carré
+    R   = 0.5*rho*V**2 * t_haut**2 * CDt        # N ; traînée de jonction
+""", "deux ailes qui se croisent à angle droit, sans raccord arrondi ; contre une coque, ordre de grandeur", [("epaisseur", 0.054, 0.4, "épaisseur / corde")])
+
+_EMBASE = dict(V=_V, e_embase=("m", 0.06, "épaisseur de l'embase ; ST1 dans la jauge"), b=("m", 0.35, "hauteur de l'embase, de la coque à l'axe de l'hélice ; ST5"), moyeu=("m", 0.14, "diamètre du moyeu, à l'arrière ; ST4"),
+               pales=("", 2.0, "nombre de pales"), helice=("m", 0.45, "diamètre de l'hélice ; PRD"), part=("", 1.0, "part de l'embase sous l'eau"), rho=RHO)
+_JAUGE = "surfaces équivalentes fixées par la jauge pour chaque type d'installation, sans dire d'où viennent les coefficients"
+EMBASE_REPLIABLE = Methode("Embase et hélice repliable, ORC", "règle de jauge", f"{ORC}, éq. 6.16 et 6.24 à 6.26, p. 61-63", _JAUGE, {k: v for k, v in _EMBASE.items() if k != "helice"}, """
+    PIPA = 0.06*e_embase*(b - 0.5*moyeu) + (0.36 + 0.02*pales)*(0.8*moyeu)**2        # m² ; surface équivalente ; 0,40, 0,42 ou 0,44 pour 2, 3 ou 4 pales
+    R    = 0.5*rho*V**2 * 0.81*PIPA * part                                           # N  ; traînée de l'embase et de son hélice, éq. 6.16
+""", "embase sous la coque, hélice repliable ou en drapeau, qui ne pousse pas", [("moyeu", 0.1, 0.2, "diamètre du moyeu (m), éq. 6.30"), ("pales", 2, 4, "nombre de pales")])
+EMBASE_FIXE = Methode("Embase et hélice fixe, ORC", "règle de jauge", f"{ORC}, éq. 6.16 et 6.27 à 6.29, p. 61-63", _JAUGE, _EMBASE, """
+    PIPA = 0.06*e_embase*(b - 0.5*moyeu) + K_PALES(pales)*helice**2                  # m² ; surface équivalente
+    R    = 0.5*rho*V**2 * 0.81*PIPA * part                                           # N  ; traînée de l'embase et de son hélice, éq. 6.16
+""", "embase sous la coque, hélice fixe, bloquée", [("pales", 2, 4, "nombre de pales")], K_PALES=Courbe((2, 3, 4), (0.10, 0.12, 0.144), "Coefficient selon le nombre de pales", f"{ORC}, éq. 6.27 à 6.29"))
+
 SURFACE_BULBE = Methode("Surface d'un bulbe", "règle de jauge", f"{ORC}, § 4.2.6, p. 27", "surface d'un corps allongé de même longueur, largeur et hauteur", dict(
     longueur=("m", 2.0, "longueur"), largeur=("m", 0.36, "largeur"), hauteur=("m", 0.36, "hauteur")), """
     S = 1.10 * (largeur + hauteur) * longueur        # m² ; surface mouillée
@@ -148,8 +167,9 @@ FORCES_APPENDICE = Methode("Forces d'un appendice", "théorie", "définition de 
     F_cote  = L*cos(radians(angle)) + D*sin(radians(angle))             # N ; force perpendiculaire à l'appendice ; vers le vent
 """)
 
-DEFAUTS = dict(fleche=0.0, epaisseur=0.12, k_miroir=2.0, CL0=0.0, cp_corde=0.25, e=1.0, CD0=0.0)          # dimensions non données ; dans la fiche, épaisseur et effet miroir sont à remplir
-ROLES = ("quille", "dérive", "safran", "bulbe", "foil")
+DEFAUTS = dict(fleche=0.0, epaisseur=0.12, k_miroir=2.0, CL0=0.0, cp_corde=0.25, e=1.0, CD0=0.0, rugosite=0.0, moyeu=0.0, pales=2.0, helice=0.0)          # dimensions non données ; dans la fiche, épaisseur et effet miroir sont à remplir
+ROLES = ("quille", "dérive", "safran", "bulbe", "foil", "embase")
+SANS_PORTANCE = ("bulbe", "embase")
 
 
 class Appendice:
@@ -158,7 +178,8 @@ class Appendice:
     Foil : la portance, CL0 et le calage sont comptés positifs vers le haut, que son bout soit au vent (cant positif) ou sous le vent (cant négatif).
     reglage : (mini, maxi) de son calage (rad) si l'équipage le règle ; avant : devant le centre de gravité ; cote : multicoque, 1 sous le vent, -1 au vent. perce : l'appendice peut sortir de l'eau, en vol.
 
-    dimensions : c_haut, c_bas, b et celles de DEFAUTS ; pour un bulbe, c_haut, b et epaisseur sont sa longueur, sa hauteur et sa largeur / longueur.
+    dimensions : c_haut, c_bas, b et celles de DEFAUTS ; pour un bulbe, c_haut, b et epaisseur sont sa longueur, sa hauteur et sa largeur / longueur ; pour une embase d'hélice,
+    sa longueur, sa hauteur jusqu'à l'axe de l'hélice et son épaisseur / longueur. rugosite : en µm.
     L'incidence est prise dans le plan perpendiculaire à l'envergure ; une portance positive pousse vers le vent si l'appendice est vertical.
     « induite » vaut TIRANT_EFFECTIF quand la traînée induite est comptée pour tout le bateau : voir TraineeInduite dans coques.py.
     """
@@ -168,46 +189,53 @@ class Appendice:
         "effet de la coque": Composante((COQUE_SUR_APPENDICE,), "facteur", "gite"),
         "sillage de la quille": Composante((SILLAGE_QUILLE,), "deviation", "CL_quille"),
         "frottement": Composante((APPENDICE_ORC, *METHODES, PROFIL_DONNE), "R", "V"),
+        "rugosité": Composante((RUGOSITE,), "R", "ks"),
         "forme": Composante((FORME_ORC, FORME_HOERNER), "R", "epaisseur"),
         "visqueuse due à la portance": Composante((PORTANCE_SUR_PROFIL,), "R", "CL"),
         "traînée induite": Composante((TIRANT_EFFECTIF, INDUITE), "Ri", "V"),
+        "jonction avec la coque": Composante((JONCTION,), "R", "epaisseur"),
         "centre de poussée": Composante((CENTRE_KEUNING, CENTRE_MILIEU), "s_cp", "b", facultative=False),
     }
-    BULBES = {"frottement": Composante((APPENDICE_ORC, *METHODES), "R", "V"), "forme": Composante((FORME_BULBE,), "R", "epaisseur")}
+    BULBES = {"frottement": Composante((APPENDICE_ORC, *METHODES), "R", "V"), "rugosité": Composante((RUGOSITE,), "R", "ks"), "forme": Composante((FORME_BULBE,), "R", "epaisseur")}
+    EMBASES = {"embase et hélice": Composante((EMBASE_REPLIABLE, EMBASE_FIXE), "R", "V")}
 
     def __init__(self, nom, placement, role, coque=None, reglage=None, perce=False, **dimensions):
         """coque : la coque de monocoque qui le porte, ou None pour un multicoque ; elle fixe les méthodes par défaut."""
         self.nom, self.placement, self.role, self.coque, self.reglage, self.avant = nom, placement, role, coque, reglage, True
+        self.porte = role not in SANS_PORTANCE
         self.sens, self.cote = -1 if role == "foil" and placement[1] < 0 else 1, 0
         self.d = {**DEFAUTS, **{k: v for k, v in dimensions.items() if v is not None}}
         self.d.setdefault("c_bas", self.d["c_haut"])
         self.amont = self.table = self.dernier = None          # amont : quille dont le sillage touche ce safran ; dernier : portance du dernier calcul
         self.avertissements = []
-        self.composantes = dict(self.BULBES if role == "bulbe" else self.PORTANTS)
+        self.composantes = dict({"bulbe": self.BULBES, "embase": self.EMBASES}.get(role, self.PORTANTS))
         if role != "safran" or coque is None:
             self.composantes.pop("sillage de la quille", None)
         if coque is None:
             self.composantes.pop("effet de la coque", None)
-            if role != "bulbe":
+            if self.porte:
                 self.composantes["traînée induite"] = Composante((INDUITE,), "Ri", "V")
         if role == "foil":
             for t in ("effet de la coque", "sillage de la quille"):
                 self.composantes.pop(t, None)
             self.composantes.update({"traînée induite": Composante((INDUITE,), "Ri", "V"), "surface de l'eau": Composante((SURFACE_LIBRE,), "k_surface", "h"), "vagues du foil": Composante((VAGUES_DU_FOIL, VAGUES_DU_FOIL_LONG), "R", "h")})
-        if perce and role != "bulbe":
+        if perce and self.porte:
             self.composantes["gerbe"] = Composante((GERBE,), "R", "V")
         self.choix = {t: c.methodes[0] for t, c in self.composantes.items()}
+        self.choix.update({t: None for t, voulue in (("jonction avec la coque", False), ("rugosité", self.d["rugosite"])) if t in self.choix and not voulue})
         if role == "foil" and not 45 <= abs(placement[1]) / DEG <= 135:        # presque vertical : ces deux formules ne valent plus
             self.choix["surface de l'eau"] = None
         if role == "foil":
             self.choix["vagues du foil"] = None                                # sans elles, l'accord avec les foils de Moth en bassin est le meilleur
-        if role != "bulbe" and (coque is None or role == "foil"):              # multicoque et foils : la méthode de S2
+        if self.porte and (coque is None or role == "foil"):              # multicoque et foils : la méthode de S2
             self.choix.update({"portance": LIGNE_PORTANTE, "centre de poussée": CENTRE_MILIEU})
-        if role != "bulbe" and self.d["CD0"]:
-            self.choix.update({"frottement": PROFIL_DONNE, "forme": None, "visqueuse due à la portance": None})
+        if self.porte and self.d["CD0"]:
+            self.choix.update({"frottement": PROFIL_DONNE, "rugosité": None, "forme": None, "visqueuse due à la portance": None})
         if role == "bulbe":
             self.geometrie = SURFACE_BULBE._calcul(longueur=self.d["c_haut"], largeur=self.d["epaisseur"] * self.d["c_haut"], hauteur=self.d["b"])
             self.geometrie["corde"] = self.d["c_haut"]
+        elif role == "embase":
+            self.geometrie = dict(S=self.d["c_haut"] * self.d["b"], corde=self.d["c_haut"])
         else:
             self.geometrie = ALLONGEMENT._calcul(**{n: self.d[n] for n in ALLONGEMENT.entrees})
 
@@ -215,7 +243,9 @@ class Appendice:
         """{composante : ce qu'il faut savoir avant de la compter ou non}, affiché à côté du menu."""
         petites = "" if self.choix.get("vagues du foil") else "petites : 1 à 2 N sur 45 pour un foil de Moth à 12 nds ; « surface de l'eau » en compte déjà une partie"
         raide = "" if self.choix.get("surface de l'eau") else "formule d'un foil horizontal ; celui-ci est plus proche de la verticale"
-        return {"vagues du foil": petites, "surface de l'eau": raide}
+        rugosite = "" if self.choix.get("rugosité") else "le CD du profil la contient déjà" if self.d["CD0"] else "remplis d'abord la case « rugosité »" if not self.d["rugosite"] else ""
+        jonction = "" if self.choix.get("jonction avec la coque") else "petite ; formule mesurée entre deux ailes, pas contre une coque"
+        return {"vagues du foil": petites, "surface de l'eau": raide, "rugosité": rugosite, "jonction avec la coque": jonction}
 
     def importer(self, entete, colonnes):
         """Table dans le repère de l'appendice : incidence_deg ; CL ; CD (profil et induite) ; x_cp_m ; s_cp_m. surface_ref_m2 dans l'en-tête."""
@@ -260,7 +290,7 @@ class Appendice:
         h = -repere.point((-0.25 * self.geometrie["corde"], 0.0, -self.d["b"] / 2))[2]
         if self.table:
             CL = self.table["CL"](incidence)
-        elif self.role != "bulbe":
+        elif self.porte:
             if self.choix.get("effet de la coque"):
                 c = COQUE_SUR_APPENDICE(Tc=self.coque.f["Tc"], b=self.d["b"], Bwl=self.coque.f["Bwl"], gite=abs(e.gite) / DEG)
                 incidence -= c["derive_0"] * (1 if e.gite >= 0 else -1)
@@ -284,36 +314,43 @@ class Appendice:
         """{composante : N} selon les méthodes choisies."""
         if self.table:
             return {"traînée, table importée": TABLE_APPENDICE(V=r["V"], S=r["S"], CL_table=r["CL"], CD_table=self.table["CD"](r["incidence"]), rho=RHO_EAU)["D"]}
-        parts, g = {}, self.geometrie
+        parts, g, sous_l_eau = {}, self.geometrie, r.get("sous_l_eau", 1.0)
+        if self.role == "embase":
+            m, connus = self.choix["embase et hélice"], dict(self.d, V=r["V"], e_embase=self.d["epaisseur"] * self.d["c_haut"], part=sous_l_eau, rho=RHO_EAU)
+            return {"embase et hélice": m(**{n: connus[n] for n in m.entrees})["R"]} if m else {}
         mouillee = r["S"] * (1 if self.role == "bulbe" else 2)                         # deux faces
         if m := self.choix["frottement"]:
             parts["frottement"] = m(V=r["V"], S=r["S"], CD_profil=self.d["CD0"], rho=RHO_EAU)["R"] if m is PROFIL_DONNE else m(V=r["V"], L=g["corde"], Sm=mouillee, nu=NU_EAU, rho=RHO_EAU)["R"]
+        if self.choix["rugosité"]:
+            parts["rugosité"] = RUGOSITE(ks=self.d["rugosite"], V=r["V"], L=g["corde"], Rf=parts.get("frottement", 0.0), nu=NU_EAU)["R"]
         if m := self.choix["forme"]:
             parts["forme"] = m(epaisseur=self.d["epaisseur"], Rf=parts.get("frottement", 0.0))["R"]
         if self.choix.get("visqueuse due à la portance"):
             parts["visqueuse due à la portance"] = PORTANCE_SUR_PROFIL(V=r["V"], S=r["S"], CL=r["CL"], rho=RHO_EAU)["R"]
         if self.choix.get("traînée induite") is INDUITE:
             parts["traînée induite"] = self.induite(r)
+        if self.choix.get("jonction avec la coque"):
+            parts["jonction avec la coque"] = JONCTION(V=r["V"], epaisseur=self.d["epaisseur"], t_haut=self.d["epaisseur"] * self.d["c_haut"], rho=RHO_EAU)["R"] if sous_l_eau == 1 else 0.0
         if m := self.choix.get("vagues du foil"):
             connus = dict(V=r["V"], S=r["S"], CL=r["CL"], h=max(r["h"], 0.05 * g["corde"]), corde=g["corde"], g=G, rho=RHO_EAU)
             parts["vagues du foil"] = m(**{n: connus[n] for n in m.entrees})["R"]
         if self.choix.get("gerbe"):
-            parts["gerbe"] = GERBE(V=r["V"], t=self.d["epaisseur"] * g["corde"], rho=RHO_EAU)["R"] if 0 < r["sous_l_eau"] < 1 else 0.0
+            parts["gerbe"] = GERBE(V=r["V"], t=self.d["epaisseur"] * g["corde"], rho=RHO_EAU)["R"] if 0 < sous_l_eau < 1 else 0.0
         return parts
 
     def centre(self):
         """Point où la force s'applique, dans le repère de l'appendice (m)."""
         if self.table:
             return self.table["x_cp_m"](self.dernier["incidence"]), self.table["s_cp_m"](self.dernier["incidence"])
-        if self.role == "bulbe":
-            return self.d["c_haut"] / 2, 0.0
+        if not self.porte:
+            return self.d["c_haut"] / 2, 0.0 if self.role == "bulbe" else self.d["b"]
         m, connus = self.choix["centre de poussée"], dict(self.d, corde=self.geometrie["corde"], profondeur=-self.placement[0][2], cant=self.placement[1] / DEG)
         c, p = m(**{n: connus[n] for n in m.entrees}), self.dernier["sous_l_eau"] if self.dernier else 1.0
         s = c["s_cp"] if p == 1 else self.d["b"] * (1 - p) + p * c["s_cp"]               # à moitié sorti de l'eau, la force descend au milieu de ce qui y reste
         return c["x_cp"] + (s - c["s_cp"]) * tan(self.d["fleche"] * DEG), s
 
     def efforts(self, e, bateau):
-        if self.role != "bulbe":
+        if self.porte:
             ALLONGEMENT(**{n: self.d[n] for n in ALLONGEMENT.entrees})                  # pour l'affichage ; déjà calculé à la création
         r = self.dernier = self.portance(e, bateau)
         parts, (x_cp, s_cp) = self.trainees(r), self.centre()
@@ -323,11 +360,11 @@ class Appendice:
         alertes = list(self.avertissements)
         if self.table and not self.table["CL"].contient(r["incidence"]):
             alertes.append(f"{self.nom} : incidence de {r['incidence']:.1f}°, hors de la table importée.")
-        elif not self.table and self.role != "bulbe" and abs(r["incidence"]) > 12:
+        elif not self.table and self.porte and abs(r["incidence"]) > 12:
             alertes.append(f"{self.nom} : incidence de {r['incidence']:.0f}° ; au-delà d'environ 12°, la portance réelle décroche.")
         if self.role == "foil" and r["h"] < 0.5 * self.geometrie["corde"]:
             alertes.append(f"{self.nom} : à {100 * r['h']:.0f} cm sous la surface ; si près, il peut aspirer de l'air et perdre sa portance.")
-        porte = {} if self.role == "bulbe" else {"portance": (f["L"], "N")}
+        porte = {"portance": (f["L"], "N")} if self.porte else {}
         if self.choix.get("effet de la coque") and not self.table:
             porte["effet de la coque"] = r["facteur"], "× la portance"
         if self.choix.get("sillage de la quille") and not self.table:
@@ -335,8 +372,8 @@ class Appendice:
         if self.choix.get("surface de l'eau") and not self.table:
             porte["surface de l'eau"] = r["facteur"], "× la portance"
         connus = {**self.d, **self.geometrie, **(self.coque.f if self.coque else {}), **dict(
-            h=max(r["h"], 0.05 * self.geometrie["corde"]), t=self.d["epaisseur"] * self.geometrie["corde"], V=r["V"], S=r["S"], CL=r["CL"], incidence=r["incidence"], gite=abs(e.gite) / DEG, profondeur=-self.placement[0][2], cant=self.placement[1] / DEG, L=self.geometrie["corde"],
+            h=max(r["h"], 0.05 * self.geometrie["corde"]), t=self.d["epaisseur"] * self.geometrie["corde"], t_haut=self.d["epaisseur"] * self.d["c_haut"], e_embase=self.d["epaisseur"] * self.d["c_haut"], ks=self.d["rugosite"], part=r["sous_l_eau"], V=r["V"], S=r["S"], CL=r["CL"], incidence=r["incidence"], gite=abs(e.gite) / DEG, profondeur=-self.placement[0][2], cant=self.placement[1] / DEG, L=self.geometrie["corde"],
             Sm=(1 if self.role == "bulbe" else 2) * r["S"], Rf=parts.get("frottement", 0.0), CD_profil=self.d["CD0"] or 0.008)}
         yield self.nom, [torseur_dans_route(r["repere"], (f["F_avant"], -self.sens * f["F_cote"], 0.0), point=(-x_cp, 0.0, -s_cp))], dict(
             incidence=r["incidence"], V=r["V"], S=r["S"], AR=r["AR"], h=r["h"], sous_l_eau=r["sous_l_eau"], facteur=r["facteur"], connus=connus, CL=r["CL"], CD=D / (0.5 * RHO_EAU * r["V"] ** 2 * r["S"]) if r["S"] else 0.0, portance=f["L"], trainee=D, alertes=alertes,
-            parts={**porte, **{t: (v, "N") for t, v in parts.items()}, **({} if self.role == "bulbe" or self.table else {"centre de poussée": (s_cp, "m depuis son haut" if self.role == "foil" else "m sous la coque")})})
+            parts={**porte, **{t: (v, "N") for t, v in parts.items()}, **({} if not self.porte or self.table else {"centre de poussée": (s_cp, "m depuis son haut" if self.role == "foil" else "m sous la coque")})})

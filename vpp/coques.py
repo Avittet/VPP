@@ -5,7 +5,7 @@ from math import cos, inf, pi
 import numpy as np
 
 from .appendices import TIRANT_EFFECTIF
-from .frottement import FACTEUR_DE_FORME, ITTC_1957, METHODES, NU, RHO
+from .frottement import FACTEUR_DE_FORME, ITTC_1957, METHODES, NU, RHO, RUGOSITE
 from .methode import Composante, Methode
 from .reperes import DEG, G, NOEUD, NU_EAU, RHO_EAU, Torseur, couple_dans_route
 from .sources import BEAVER, COURS, DAY, EXCEL, FALTINSEN, FOSSATI, GERRITSMA_1981, HOERNER, KEUNING_1998, KEUNING_2003, KEUNING_2008, KEUNING_2009, MICHELL, ORC, SAVITSKY
@@ -105,7 +105,7 @@ VAGUES_DE_MER = Methode(
     Lp = Lwl/0.3048                                                                                          # pieds ; longueur
     E  = ENERGIE_25(n) + min(max((Lp - 25)/20, 0), 1)*(ENERGIE_45(n) - ENERGIE_25(n)) + min(max((Lp - 45)/30, 0), 1)*(ENERGIE_75(n) - ENERGIE_45(n))   # pieds² ; énergie des vagues
     Fn = V / sqrt(g*Lwl)                                                                                     #       ; nombre de Froude
-    f  = 0.00146 + 0.00191*(Fn - 0.325) + 0.010395*(GYR - 0.25) + (5.23**(-Lwl/Bwl) - 5.23**(-3.327))/8.494 + 0.000166*(Bwl/Tc - 4.443)   # ; forme du bateau, éq. 6.69 à 6.73
+    f  = max(0.00146 + 0.00191*(Fn - 0.325) + 0.010395*(GYR - 0.25) + (5.23**(-Lwl/Bwl) - 5.23**(-3.327))/8.494 + 0.000166*(Bwl/Tc - 4.443), 0)   # ; forme du bateau, éq. 6.69 à 6.73
     R  = 0.64 * 2*rho*g*Lwl * 0.3048**2*E * 0.55 * max(cos(radians(TWA)), 0)/cos(radians(40)) * (1 + 0.5059*log10(Lp/30)) * f   # N ; résistance ajoutée par les vagues de mer ; éq. 6.66
 """, "mer du vent, de période 5 s ; nulle au portant : le surf n'est pas compté ; l'ORC ne donne pas ses unités, prises ici en pieds parce qu'elles donnent une mer plausible", [
         ("n", 6, 20, "TWS (nds)"), ("Lp", 25, 75, "longueur (pieds)"), ("Lwl/Bwl", 2.77, 4.16, "longueur / largeur"), ("GYR", 0.2, 0.32, "rayon de giration / longueur")], **_ENERGIE)
@@ -180,6 +180,14 @@ ASSIETTE = Methode("Rappel en assiette", "théorie", "hydrostatique (S1)", "quan
     bras  = (x_G - x_B)*cos(radians(assiette)) - (z_G - z_B)*sin(radians(assiette)) + recul      # m   ; distance horizontale entre le poids et la poussée
     My    = poids*g*bras                                                                         # N·m ; moment ; positif, il enfonce l'étrave
 """, "petits angles ; la vague que fait la coque et la gîte ne changent pas son assiette ; cette assiette ne change pas la résistance de la coque, car celle de Delft la contient déjà", [("abs(assiette)", 0, 5, "assiette (degrés)")])
+EFFET_ASSIETTE = Methode(
+    "Coque inclinée, Michell", "théorie", f"{MICHELL} ; ta fiche, cases « par degré d'étrave enfoncée »", "les vagues et le tableau sont recalculés sur la coque en 3D, basculée d'un demi-degré dans chaque sens ; entre les deux, l'effet est pris proportionnel à l'assiette", dict(
+        assiette=("degrés", -0.7, "assiette, positive si l'étrave monte"), k_vagues=("%", 21.0, "ce que les vagues gagnent par degré d'étrave enfoncée"), k_tableau=("%", 70.0, "ce que le tableau immergé perd par degré d'étrave enfoncée"),
+        R_vagues=("N", 1690.0, "résistance de vagues, sans assiette"), R_culot=("N", 360.0, "résistance de culot, sans assiette")), """
+    dR_vagues = R_vagues * max(-k_vagues/100*assiette, -1)                       # N ; vagues en plus quand l'étrave s'enfonce
+    dR_culot  = R_culot * (max(1 + k_tableau/100*assiette, 0)**1.5 - 1)          # N ; culot en moins, car le tableau sort de l'eau ; il varie comme l'aire du tableau à la puissance 1,5
+    R         = dR_vagues + dR_culot                                             # N ; les deux ensemble
+""", "petites assiettes ; la surface mouillée change peu et n'est pas corrigée. La série de Delft, elle, contient déjà l'effet de l'assiette", [("abs(assiette)", 0, 1.5, "assiette (degrés)")])
 TABLE_VAGUES = Methode("Michell, vraies formes", "théorie", f"{MICHELL} ; ta fiche, feuille « vagues »", "théorie de Michell appliquée à l'avance à la coque en 3D, pour plusieurs charges ; le VPP interpole selon la vitesse et la charge portée", dict(
     R_table=("N", 865.0, "résistance de vagues lue dans la table"), part=("", 1.0, "1, ou moins quand la coque est moins chargée que dans la table")), """
     R = part*R_table        # N ; résistance de vagues
@@ -251,23 +259,32 @@ class CoqueMulticoque:
     famille = "eau"
     composantes = {
         "frottement": Composante(METHODES, "R", "V"),
+        "rugosité": Composante((RUGOSITE,), "R", "ks"),
         "forme": Composante((FACTEUR_DE_FORME,), "R", "k"),
         "vagues": Composante((TABLE_VAGUES, VAGUES_MICHELL), "R", "V"),
         "culot": Composante((CULOT,), "R", "V"),
+        "effet de l'assiette": Composante((EFFET_ASSIETTE,), "R", "assiette"),
+        "vagues de mer": Composante((VAGUES_DE_MER,), "R", "TWS"),
         "dérapage": Composante((CORPS_ELANCE,), "L", "derapage"),
         "assiette": Composante((ASSIETTE,), "My", "assiette"),
     }
 
-    def __init__(self, nom, placement, longueur, facteur_forme, x_etrave, z_portance, charges, vagues=None, gravite=(0.0, 0.0)):
+    def __init__(self, nom, placement, longueur, facteur_forme, x_etrave, z_portance, charges, vagues=None, gravite=(0.0, 0.0), ks=0.0, GYR=0.25, k_vagues=None, k_tableau=None):
         """charges : [dict(charge, T, S, A_maitre, A_tableau, x_carene, I_L)], par charge croissante ; vagues : {charge : Courbe}, ou None sans calcul sur les vraies formes ;
-        gravite : x et z du centre de gravité du bateau (m)."""
-        self.gravite, self.moment = gravite, None
+        gravite : x et z du centre de gravité du bateau (m) ; ks : rugosité (µm) ; k_vagues, k_tableau : effet de l'assiette (% par degré d'étrave enfoncée), None s'il n'est pas connu."""
+        self.gravite, self.moment, self.ks, self.GYR, self.k_assiette = gravite, None, ks, GYR, None if k_vagues is None else dict(k_vagues=k_vagues, k_tableau=k_tableau or 0.0)
         self.nom, self.placement, self.L, self.k, self.x_etrave, self.z_portance = nom, placement, longueur, facteur_forme, x_etrave, z_portance
         self.charges, self.vagues, self.table = [float(c["charge"]) for c in charges], vagues, None
         if not vagues:
             self.composantes = {**self.composantes, "vagues": Composante((VAGUES_MICHELL,), "R", "V")}
         self.choix = {t: c.methodes[0] for t, c in self.composantes.items()}
+        self.choix.update({t: None for t, voulue in (("rugosité", ks), ("effet de l'assiette", self.k_assiette), ("vagues de mer", False)) if not voulue})
         self.donnees = {n: Courbe(self.charges, [c[n] for c in charges], n) if len(charges) > 1 else (lambda _, v=charges[0][n]: v) for n in ("T", "S", "A_maitre", "A_tableau", "x_carene", "I_L")}
+
+    def remarques(self):
+        """{composante : ce qu'il faut savoir avant de la compter ou non}, affiché à côté du menu."""
+        return {"rugosité": "" if self.ks else "remplis d'abord la case « rugosité »", "effet de l'assiette": "" if self.k_assiette else "remplis d'abord ses deux cases, ou mesure la coque en 3D",
+                "vagues de mer": "" if self.choix["vagues de mer"] else "sans elle, le VPP suppose une eau plate"}
 
     def forme(self, charge):
         """Dimensions de la carène pour une charge (kg). Sous la plus petite charge du tableau, « part » réduit les efforts en proportion."""
@@ -318,6 +335,8 @@ class CoqueMulticoque:
         if choix["frottement"]:
             Rf = choix["frottement"](V=V, L=self.L, Sm=S, nu=NU_EAU, rho=RHO_EAU)
             parts["frottement"] = part * Rf["R"]
+        if choix["rugosité"] and Rf:
+            parts["rugosité"] = part * RUGOSITE(ks=self.ks, V=V, L=self.L, Rf=Rf["R"], nu=NU_EAU)["R"]
         if choix["forme"] and Rf:
             parts["forme"] = part * FACTEUR_DE_FORME(k=self.k, Rf=Rf["R"])["R"]
         if self.table or choix["vagues"] is TABLE_VAGUES:
@@ -327,6 +346,11 @@ class CoqueMulticoque:
         if choix["culot"]:
             Cf = (Rf or ITTC_1957(V=V, L=self.L, Sm=S, nu=NU_EAU, rho=RHO_EAU))["Cf"]
             parts["culot"] = part * CULOT(V=V, Lwl=self.L, Sm=S, Cf=Cf, A_maitre=f["A_maitre"], A_tableau=f["A_tableau"], g=G, rho=RHO_EAU)["R"]
+        k_assiette, assiette = self.k_assiette or dict(k_vagues=0.0, k_tableau=0.0), dict(assiette=e.assiette / DEG, R_vagues=parts.get("vagues", 0.0), R_culot=parts.get("culot", 0.0))
+        if choix["effet de l'assiette"]:
+            parts["effet de l'assiette"] = EFFET_ASSIETTE(**assiette, **k_assiette)["R"]
+        if choix["vagues de mer"]:
+            parts["vagues de mer"] = part * VAGUES_DE_MER(V=V, TWS=e.TWS, TWA=e.TWA / DEG, Lwl=self.L, Bwl=self.largeur(f), Tc=f["T"], GYR=self.GYR, g=G, rho=RHO_EAU)["R"]
         xc, yc, zc = repere.point((f["x_carene"], 0.0, self.z_portance))
         droite, courbe = sum(parts.values()), self.vagues and self.vagues[self.charges[-1]]
         torseurs, portance, induite, alertes = [Torseur(-droite, x=xc, y=yc, z=zc)], 0.0, 0.0, []
@@ -349,7 +373,8 @@ class CoqueMulticoque:
                 torseurs.append(couple_dans_route(e.derive, My=My))
                 couples["vague du bateau, table importée"] = My, "N·m"
         connus = dict(V=V, L=self.L, Lwl=self.L, Bwl=self.largeur(f), Tc=f["T"], T=f["T"], Sm=S, k=self.k, Rf=Rf["R"] if Rf else 0.0, Cf=Rf["Cf"] if Rf else 0.002, A_maitre=f["A_maitre"],
-                      A_tableau=f["A_tableau"], derapage=repere.angles()[2] / DEG, R_table=self.resistance_vagues(V, charge) if self.vagues else None, part=part)
+                      A_tableau=f["A_tableau"], derapage=repere.angles()[2] / DEG, R_table=self.resistance_vagues(V, charge) if self.vagues else None, part=part,
+                      ks=self.ks, TWS=e.TWS, TWA=e.TWA / DEG, GYR=self.GYR, **assiette, **k_assiette)
         yield self.nom, torseurs, dict(charge=charge, portance=portance, trainee=droite + induite, resistances=parts, alertes=alertes, connus=connus, parts={
             **{t: (v, "N") for t, v in parts.items()}, "dérapage": (portance, "N vers le vent"), "traînée du dérapage": (induite, "N"), **couples})
 
@@ -359,6 +384,7 @@ class CoqueMonocoque:
     famille = "eau"
     composantes = {
         "frottement": Composante(METHODES, "R", "V"),
+        "rugosité": Composante((RUGOSITE,), "R", "ks"),
         "forme": Composante((FACTEUR_DE_FORME,), "R", "k"),
         "vagues": Composante((VAGUES_DELFT, VAGUES_MICHELL), "R", "V"),
         "gîte": Composante((GITE_DELFT,), "R", "gite"),
@@ -369,24 +395,25 @@ class CoqueMonocoque:
         "assiette": Composante((ASSIETTE,), "My", "assiette"),
     }
 
-    def __init__(self, nom, placement, forme, x_avant=0.0, S0=None, integrale=None, k=0.05, A_tableau=0.0, GYR=0.25, masse=0.0, beta=10.0, largeur_bouchain=None, I_L=None, gravite=(None, None)):
-        """forme : volume, Lwl, Bwl, Tc, LCB, LCF, Cp, Cm, Aw ; x_avant : perpendiculaire avant, dans le repère de la coque (m) ; gravite : x et z du centre de gravité du bateau (m).
+    def __init__(self, nom, placement, forme, x_avant=0.0, S0=None, integrale=None, k=0.05, A_tableau=0.0, GYR=0.25, masse=0.0, beta=10.0, largeur_bouchain=None, I_L=None, gravite=(None, None), ks=0.0):
+        """forme : volume, Lwl, Bwl, Tc, LCB, LCF, Cp, Cm, Aw ; x_avant : perpendiculaire avant, dans le repère de la coque (m) ; gravite : x et z du centre de gravité du bateau (m) ; ks : rugosité (µm).
 
         À défaut : I_L d'une flottaison en parabole ; centre de gravité au-dessus du centre de carène ; largeur du bouchain, celle de la flottaison."""
         self.nom, self.placement, self.f, self.x_avant, self.table = nom, placement, forme, x_avant, None
         self.S0 = S0 or SURFACE_DELFT._calcul(**{n: forme[n] for n in SURFACE_DELFT.entrees})["S0"]
         self.I0 = integrale or integrale_estimee(forme["Lwl"], forme["Tc"], forme["Cm"])
-        self.k, self.A_tableau, self.GYR = k, A_tableau, GYR
+        self.k, self.A_tableau, self.GYR, self.ks = k, A_tableau, GYR, ks
         self.I_L = I_L or forme["Aw"] * forme["Lwl"] ** 2 / 20
         self.gravite, self.moment = (x_avant - forme["LCB"] if gravite[0] is None else gravite[0], gravite[1] or 0.0), None
         self.planante = dict(masse=masse, lcg=self.gravite[0], beta=beta, B=largeur_bouchain or forme["Bwl"])
         self.choix = {t: c.methodes[0] for t, c in self.composantes.items()}
-        self.choix.update({"forme": None, "culot": None, "vagues de mer": None, "coque planante": None})       # la série de Delft contient déjà la forme
+        self.choix.update({"forme": None, "culot": None, "vagues de mer": None, "coque planante": None, **({} if ks else {"rugosité": None})})       # la série de Delft contient déjà la forme
 
     def remarques(self):
         """{composante : ce qu'il faut savoir avant de la compter ou non}, affiché à côté du menu."""
         delft, forme = self.choix["vagues"] is VAGUES_DELFT, self.choix["forme"] is not None
         r = {"culot": "" if self.A_tableau else "tableau hors de l'eau à l'arrêt sur cette fiche (aire_tableau_m2 = 0) : la formule donne 0",
+             "rugosité": "" if self.ks else "remplis d'abord la case « rugosité »",
              "vagues de mer": "" if self.choix["vagues de mer"] else "sans elle, le VPP suppose une eau plate",
              "coque planante": "" if self.choix["coque planante"] else "remplacerait toutes les lignes du dessus ; pour une coque à bouchains déjaugée"}
         r["forme"] = "comptée deux fois : la série de Delft la contient déjà" if delft and forme else "déjà contenue dans les vagues de la série de Delft" if delft else "" if forme else "Michell ne la contient pas : à compter à part"
@@ -428,6 +455,8 @@ class CoqueMonocoque:
             if choix["frottement"]:
                 Rf = choix["frottement"](V=V, L=0.7 * f["Lwl"], Sm=S, nu=NU_EAU, rho=RHO_EAU)
                 parts["frottement"] = Rf["R"]
+            if choix["rugosité"] and Rf:
+                parts["rugosité"] = RUGOSITE(ks=self.ks, V=V, L=0.7 * f["Lwl"], Rf=Rf["R"], nu=NU_EAU)["R"]
             if choix["forme"] and Rf:
                 parts["forme"] = FACTEUR_DE_FORME(k=self.k, Rf=Rf["R"])["R"]
             if self.table:
@@ -442,7 +471,7 @@ class CoqueMonocoque:
         if choix["vagues de mer"]:
             parts["vagues de mer"] = VAGUES_DE_MER(V=V, TWS=e.TWS, TWA=e.TWA / DEG, **prendre(VAGUES_DE_MER), GYR=self.GYR, **eau)["R"]
         return parts, dict(f, **planante, V=V, L=0.7 * f["Lwl"], S0=S0, Sm=S, k=self.k, Rf=Rf["R"] if Rf else 0.0, Cf=Rf["Cf"] if Rf else 0.002, A_maitre=f["Cm"] * f["Bwl"] * f["Tc"], A_tableau=A_tableau,
-                           gite=e.gite / DEG, derive=e.derive / DEG, TWS=e.TWS, TWA=e.TWA / DEG, GYR=self.GYR, I0=self.I0 * k["k_T"] ** 2, rho=RHO_EAU)
+                           gite=e.gite / DEG, derive=e.derive / DEG, TWS=e.TWS, TWA=e.TWA / DEG, GYR=self.GYR, ks=self.ks, I0=self.I0 * k["k_T"] ** 2, rho=RHO_EAU)
 
     def efforts(self, e, bateau, charge, poids):
         if e.vol:

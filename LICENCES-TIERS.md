@@ -9,6 +9,7 @@ Les coefficients et les courbes ci-dessous viennent de la documentation du VPP d
 | `vpp/voiles.py` | *VPP Documentation 2025*, tables 5.1, 5.4 et 5.8 (coefficients des voiles), fig. 5.14 et 5.15 (vrillage, hauteur effective) |
 | `vpp/fardage.py`, `vpp/fiche.py`, `public/` | table 5.11 (fardage) ; *Superyacht 2025*, § 3.4.4 (nacelle) |
 | `vpp/coques.py` | fig. 6.13 (énergie des vagues) |
+| `vpp/appendices.py` | coefficients des éq. 6.16 et 6.24 à 6.29 (embase et hélice) |
 
 Les équations de l'ORC sont citées avec leur numéro et leur page à côté de chaque formule. Documentation complète : https://orc.org.
 

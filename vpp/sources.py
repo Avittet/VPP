@@ -22,5 +22,6 @@ MICHELL = "Michell, The wave resistance of a ship, Philosophical Magazine 45, 18
 SAVITSKY = "Savitsky, Hydrodynamic design of planing hulls, Marine Technology 1, 1964"
 WHICKER = "Whicker et Fehlner, Free-stream characteristics of a family of low-aspect-ratio, all-movable control surfaces, David Taylor Model Basin, Report 933, 1958"
 BEAVER = "Beaver et Zseleczky, Full scale measurements on a hydrofoil International Moth, 19th Chesapeake Sailing Yacht Symposium, Annapolis, 2009"
+DAY_2019 = "Day, Cocard et Troll, Experimental measurement and simplified prediction of T-foil performance for monohull dinghies, 23rd Chesapeake Sailing Yacht Symposium, Annapolis, 2019"
 ORC_2026 = "ORC, VPP Documentation 2026"
 JONES = "Jones, Properties of low-aspect-ratio pointed wings at speeds below and above the speed of sound, NACA Report 835, 1946"

@@ -61,3 +61,14 @@ FORME_BULBE = Methode("Bulbe, ORC", "règle de jauge", f"{ORC}, éq. 6.6, p. 59"
     k = -13.1753*t**3 + 9.3842*t**2 - 0.7581*t + 0.1442            #   ; facteur de forme, éq. 6.6
     R = k*Rf                                                       # N ; traînée de forme
 """, "bulbe allongé", [("epaisseur", 0, 0.25, "largeur / longueur")])
+RUGOSITE = Methode(
+    "Paroi rugueuse, White", "théorie réglée sur des essais", f"{FALTINSEN}, éq. 2.79, p. 29, d'après {WHITE}",
+    "vitesse de l'eau mesurée près de parois couvertes de grains de sable serrés (Nikuradse) : la rugosité la ralentit comme le ferait une viscosité plus forte", dict(
+        ks=("µm", 60.0, "hauteur des grains de sable équivalents : 1 pour un métal poli, 60 pour un antifouling (Faltinsen, p. 31)"), V=("m/s", 3.6, "vitesse de l'eau"), L=("m", 8.33, "longueur frottée"), Rf=_RF, nu=NU), """
+    Rn   = max(V*L/nu, 1e4)                                          #   ; nombre de Reynolds
+    Cf   = 0.075/(log10(Rn) - 2)**2                                  #   ; frottement d'une plaque lisse, ITTC 1957
+    k    = 1e-6*ks * V/nu * sqrt(Cf/2)                               #   ; hauteur des grains, comparée à l'épaisseur de l'eau que la viscosité retient contre la paroi
+    Cf_1 = 0.075/(log10(Rn/(1 + 0.3*k)) - 2)**2                      #   ; la plaque rugueuse freine comme une plaque lisse à un nombre de Reynolds plus petit
+    Cf_r = 0.075/(log10(Rn/(1 + 0.3*k*sqrt(Cf_1/Cf))) - 2)**2        #   ; le même calcul, avec le frottement rugueux dans k
+    R    = Rf*(Cf_r/Cf - 1)                                          # N ; frottement en plus
+""", "grains serrés et réguliers, sans coquillages ; à 5 % près de la plaque rugueuse de Schlichting (Faltinsen, tableau 2.3)", [("ks", 0, 300, "rugosité (µm)"), ("Rn", 1e6, 1e10, "nombre de Reynolds")])

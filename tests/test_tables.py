@@ -49,10 +49,9 @@ def test_table_egale_formule():
     libre, importe = catamaran(), catamaran()
     derive, voiles = importe.element("dérive"), importe.elements[0]
     derive.importer(*lire_csv(table_appendice(derive, [i / 4 for i in range(-40, 61)])))
-    surfaces, _, haut = voiles.plan(1.0)
     lignes = ["AWA_deg ; CL ; CD"]
     for a in range(5, 181):
-        r = voiles.coefficients(a, 1.0, surfaces, haut)
+        r = voiles.coefficients(a, 1.0)
         lignes.append(f"{a} ; {r['CL']} ; {r['CD']}")
     voiles.importer(*lire_csv("\n".join(lignes)))
     for vent, angle in ((20, 45), (12, 90)):

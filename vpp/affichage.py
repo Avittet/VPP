@@ -33,6 +33,11 @@ BLEU, GRIS, FILET, ALERTE = "#2E5A88", "#5B6B7A", "#C5D1DD", "#9A3412"
 
 
 # ------------------------------------------------------------------------------------------------ éléments de mise en page
+def _effort(v):
+    """Un effort à trois chiffres ; « 0 » sous un centième."""
+    return nombre(float(f"{v:.3g}")) if abs(v) >= 0.01 else "0"
+
+
 def _cellule(texte, style="", colonnes=1):
     return f'<td colspan="{colonnes}" style="padding:4px 12px 4px 0;border:none;border-bottom:1px solid {FILET};vertical-align:middle;{style}">{texte}</td>'
 
@@ -209,7 +214,7 @@ def composantes(colonnes, resultat, choix, sommaire=False):
         corps += "<tr>" + _cellule(f"<b>{type_}</b>" if not suite else type_, gris) + _cellule(f'<div style="min-width:235px">{methode}</div>', gris)
         for t in tables:
             _, _, v, u, _ = t[k] if k < len(t) else (0, 0, None, "", "")
-            corps += _cellule(f"{nombre(float(f'{v:.3g}'))} {u}" if v is not None else "", f"text-align:right;white-space:nowrap;{gris}")
+            corps += _cellule(f"{_effort(v)} {u}" if v is not None else "", f"text-align:right;white-space:nowrap;{gris}")
         corps += _cellule(etiquette("comptée") if compte or suite else etiquette(NON, False)) + _cellule(f'<span style="font-size:0.8rem;color:{ALERTE if remarque.startswith(("hors plage", "comptée deux fois")) else GRIS}">{escape(remarque)}</span>', "max-width:330px") + "</tr>"
     titres = ["effort" if len(colonnes) == 1 else t for t, _ in colonnes]
     return mo.Html(_table(_entete(["composante", "méthode", *titres, "", ""], titres), corps))
@@ -222,9 +227,9 @@ def fardage(element, resultat, choix):
         l = lignes.get(nom)
         chiffres = [v["z"], v["Cd_face"], v["h"] * v["l_face"], v["Cd_cote"], v["h"] * v["l_cote"]] + ([l["AWS"] / NOEUD, l["AWA"], l["CdA"], l["Fx"], l["Fy"], l["Mx"]] if l else [])
         gris = "" if l else f"color:{GRIS};"
-        corps += "<tr>" + _cellule(f"<b>{escape(nom)}</b>", gris) + "".join(_cellule(nombre(float(f"{c:.3g}")), f"text-align:right;{gris}") for c in chiffres) + "".join(_cellule("") for _ in range(11 - len(chiffres))) + _cellule(choix[nom]) + "</tr>"
+        corps += "<tr>" + _cellule(f"<b>{escape(nom)}</b>", gris) + "".join(_cellule(_effort(c), f"text-align:right;{gris}") for c in chiffres) + "".join(_cellule("") for _ in range(11 - len(chiffres))) + _cellule(choix[nom]) + "</tr>"
     total = [sum(l[q] for l in lignes.values()) for q in ("Fx", "Fy", "Mx")]
-    corps += "<tr>" + _cellule("<b>total</b>" + (" (table importée)" if element.table else ""), colonnes=9) + "".join(_cellule(f"<b>{nombre(float(f'{c:.3g}'))}</b>", "text-align:right") for c in total) + _cellule("") + "</tr>"
+    corps += "<tr>" + _cellule("<b>total</b>" + (" (table importée)" if element.table else ""), colonnes=9) + "".join(_cellule(f"<b>{_effort(c)}</b>", "text-align:right") for c in total) + _cellule("") + "</tr>"
     groupe = lambda t, n: f'<th colspan="{n}" style="text-align:center;border:none;border-bottom:1px solid {FILET};padding:4px 12px 4px 0;font-size:0.85rem">{t}</th>'
     noms = ["élément", "Zce (m)", "Cd", "A (m²)", "Cd ", "A (m²) ", "AWS (nds)", "AWA (°)", "Cd·A (m²)", "Fx (N)", "Fy (N)", "Mx (N·m)", ""]
     return mo.Html(_table("<tr>" + groupe("", 2) + groupe("AWA 0°", 2) + groupe("AWA 90°", 2) + groupe("à l'équilibre", 6) + groupe("", 1) + "</tr>" + _entete(noms, noms[1:]), corps))
@@ -238,6 +243,8 @@ def onglets(page, element):
     autres = AUTRES[page]
     if getattr(element, "role", "") == "bulbe":
         autres = {"surface mouillée": Composante((SURFACE_BULBE,), "S", "longueur")}
+    if getattr(element, "role", "") == "embase":
+        autres = {}
     if page == "Coques" and (hasattr(element, "charges") or element.nom == "stabilité"):
         autres = {}
     return {**element.composantes, **autres}
@@ -383,7 +390,7 @@ def bilan_des_composantes(bateau, resultat):
             for k, (type_, m, v, u, remarque) in enumerate(etat(x, resultat)):
                 compte = (m is not None or type_ not in x.choix) and "remplacée" not in remarque
                 gris = "" if compte else f"color:{GRIS};"
-                corps += "<tr>" + _cellule(f"<b>{x.nom}</b>" if not k else "") + _cellule(type_, gris) + _cellule(escape(m.nom) if m else "", gris) + _cellule(f"{nombre(float(f'{v:.3g}'))} {u}" if v is not None else "", f"text-align:right;white-space:nowrap;{gris}") \
+                corps += "<tr>" + _cellule(f"<b>{x.nom}</b>" if not k else "") + _cellule(type_, gris) + _cellule(escape(m.nom) if m else "", gris) + _cellule(f"{_effort(v)} {u}" if v is not None else "", f"text-align:right;white-space:nowrap;{gris}") \
                     + _cellule(etiquette("comptée") if compte else etiquette(NON, False)) + "</tr>"
     return mo.Html(_table(_entete(["élément", "composante", "méthode", "effort", ""], ["effort"]), corps))
 

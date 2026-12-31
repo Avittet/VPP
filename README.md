@@ -66,6 +66,14 @@ La page ne garde rien : télécharger la fiche avant de la fermer.
 - Appendice : coupé là où il sort de la coque. Le VPP mesure ses cordes, son envergure, sa flèche et son épaisseur.
 - Il prévient si le fichier a un trou, une peau intérieure ou des facettes à l'envers. Un fichier STEP ne se lit pas : passer par un STL.
 
+**Avec un plan de voilure.** Dans Voiles, un fichier remplit P, E, les largeurs, I, J, LP, la quête et les surfaces.
+
+- DXF : le bateau vu de côté, chaque voile dessinée par un contour fermé : polyligne, courbe, ou lignes et arcs mis bout à bout. Le mât, la bôme, la coque et le cadre du plan sont écartés d'après leur forme.
+- STL : un fichier par voile. Les largeurs sont mesurées le long de la toile, creux compris.
+- Le VPP devine l'unité, le sens de l'avant et le rôle de chaque voile ; un dessin permet de vérifier, et des menus de corriger. Un PDF ou une image ne se lit pas : redessiner les contours, puis exporter un DXF.
+
+**Quille à bulbe.** Deux appendices : la quille, puis le bulbe, placé à son bas. « Quille » et « dérive » suivent les mêmes formules.
+
 **Vent.** TWS et TWA : vitesse et angle du vent réel, à 10 m, angle compté depuis la route. AWS et AWA : vitesse et angle du vent apparent, vu par les voiles, angle compté depuis l'axe du bateau.
 
 **Allongement.** AR = envergure² / surface. Il est calculé, puis multiplié par l'effet miroir : 2 si la coque ferme le haut de l'appendice, 1 si le haut est libre.
@@ -78,17 +86,22 @@ Pour chacune, la page donne la source, la façon dont elle a été obtenue, ses 
 
 | Type | Méthodes |
 |---|---|
-| Voiles, portance et traînées | **coefficients de l'ORC**, hauteur effective, vrillage ; profil mince et ligne portante pour comparer |
+| Voiles, portance et traînées | **coefficients de l'ORC**, vrillage ; profil mince et ligne portante pour comparer |
+| Voiles, traînée induite | hauteur effective de l'ORC (**monocoque**, et **tous sous spi**) ; la même, **plafonnée par la théorie** (**multicoque**) : reflet des voiles dans le pont, hauteur du centre de voilure, vide sous les voiles si la case est remplie |
 | Fardage | **table 5.11 de l'ORC**, élément par élément ; cylindre selon Reynolds pour comparer |
 | Frottement | **ITTC 1957** (coques), **ORC** (appendices), Hughes 1954, Faltinsen éq. 2.61 et éq. 2.66 |
+| Rugosité | White, d'après Faltinsen éq. 2.79 ; comptée dès que sa case est remplie, pour la coque et pour chaque appendice |
 | Forme | facteur de forme k (**multicoques** ; déjà contenue dans la série de Delft pour un monocoque), épaisseur du profil (**ORC**, Hoerner) |
 | Vagues | **série de Delft** (monocoque), **Michell sur les vraies formes** (multicoque avec une 3D), Michell sur une coque de Wigley |
 | Gîte | **série de Delft** |
 | Culot | Hoerner, par l'ORC (**multicoque**) |
-| Vagues de mer | résistance ajoutée de l'ORC ; non comptée par défaut |
+| Vagues de mer | résistance ajoutée de l'ORC ; non comptée par défaut. Pour un multicoque, chaque coque compte comme une coque seule, hors des proportions prévues par l'ORC |
+| Effet de l'assiette sur la résistance | multicoque : vagues de Michell et tableau de la coque inclinée ; compté dès que ses cases sont remplies, une 3D le fait |
 | Coque planante | Savitsky ; non comptée par défaut, remplace toutes les autres résistances de la coque |
 | Portance des appendices | **Whicker-Fehlner** (monocoque), **ligne portante** (multicoque), aile très courte ; effets de la coque, de la gîte et du sillage de la quille |
 | Traînée induite | **tirant d'eau effectif de Keuning** (monocoque), **ligne portante** (multicoque) |
+| Jonction d'un appendice avec la coque | Hoerner, deux ailes qui se croisent ; non comptée par défaut, car c'est un ordre de grandeur |
+| Embase et hélice | ORC, repliable ou fixe ; bouton « ＋ embase » |
 | Foil | **ligne portante**, avec la **surface de l'eau** (Faltinsen éq. 6.144 et 6.151 : moins de portance, plus de traînée induite) ; **gerbe** d'un mât qui perce la surface, mesurée sur des Moth ; vagues du foil, non comptées par défaut |
 | Coque soulagée | **ses sections rétrécissent** quand un foil porte une part du poids (monocoque) ; tableau des charges (multicoque) |
 | Lacet | **Keuning et Vermeulen**, formule du cours |
@@ -108,7 +121,7 @@ Chaque effort est calculé dans le repère de son élément, tourné dans le rep
 | ΣMy = 0 | assiette | l'étrave monte, la poussée recule |
 | ΣMz = 0 | angle de barre | le safran porte |
 
-Le VPP choisit en plus le flat, le ris et le rappel qui donnent la plus grande vitesse. L'assiette agit sur l'incidence et la place des appendices et des voiles, pas sur la résistance des coques. Dans les essais de Delft, les maquettes étaient libres de tanguer, et celles tirées à 20° de gîte recevaient en plus l'assiette que donne la poussée des voiles (Fossati, p. 23 et 24) : l'ajouter ici la compterait deux fois. Bateau droit, au portant, ce supplément n'est pas compté. Au-dessus d'un nombre de Froude d'environ 0,4, la vague du bateau lève l'étrave : ce moment n'est pas compté, donc l'assiette affichée est trop piquée à grande vitesse. S'il est connu, une table peut le donner.
+Le VPP choisit en plus le flat, le ris et le rappel qui donnent la plus grande vitesse. L'assiette agit sur l'incidence et la place des appendices et des voiles. Elle change la résistance des coques d'un multicoque si les cases « par degré d'étrave enfoncée » sont remplies, jamais celle d'un monocoque. En effet, dans les essais de Delft, les maquettes étaient libres de tanguer, et celles tirées à 20° de gîte recevaient en plus l'assiette que donne la poussée des voiles (Fossati, p. 23 et 24) : l'ajouter ici la compterait deux fois. Bateau droit, au portant, ce supplément n'est pas compté. Au-dessus d'un nombre de Froude d'environ 0,4, la vague du bateau lève l'étrave : ce moment n'est pas compté, donc l'assiette affichée est trop piquée à grande vitesse. S'il est connu, une table peut le donner.
 
 **Bateau à foils réglables.** Coque dans l'eau, le VPP prend les calages qui donnent la plus grande vitesse, comme il choisit le flat. Le CL d'un foil est limité à 0,9 (ORC) et la coque garde au moins un poids nul à porter. En vol, les coques ne comptent plus, et deux équations changent d'inconnue :
 
@@ -136,10 +149,11 @@ Une formule n'est écrite qu'une fois, dans un objet `Methode` : ses entrées av
 | `vpp/fiche.py` | toutes les cases d'un bateau : nom, unité, plage habituelle et son origine ; ce qui manque ; lecture et écriture du classeur Excel |
 | `vpp/bateau.py` | de la fiche au bateau prêt à calculer ; ordres de grandeur |
 | `vpp/hydrostatique.py` | lecture des STL, flottaison, dimensions d'une coque ou d'un appendice |
+| `vpp/plan_voilure.py` | lecture d'un plan de voilure, DXF ou STL |
 | `vpp/tables.py` | lecture des tables CSV |
 | `vpp/affichage.py`, `dessins.py` | tableaux, formules et figures de la page |
 | `public/` | bateaux livrés et tables d'exemple |
-| `tests/` | contrôles, et `tests/outils/creer_fiches.py`, qui refait les bateaux livrés |
+| `tests/` | contrôles ; dans `tests/outils/`, `creer_fiches.py` refait les bateaux livrés et `ligne_portante.py` les courbes de la traînée induite |
 | `.github/workflows/page.yml` | à chaque changement, GitHub refait la page et rejoue les contrôles |
 
 ## La fiche d'un bateau
@@ -182,6 +196,8 @@ Méthodes par défaut. Aucun réglage n'a été ajusté pour s'approcher de ces 
 | YD-41, polaire fournie avec Python-VPP, au près | de −5 à −1 % de 10 à 20 nds de vent ; jusqu'à 15 % trop lent sous 6 nds |
 | Résistance de vagues de Delft, contre un tableur ; de Michell, contre un autre script | identique ; 1 % |
 | Frottement, tableau 2.1 de Faltinsen | identique ; l'éq. 2.61 intégrée passe 7 à 8 % sous la valeur qu'il donne comme exacte |
+| Rugosité, tableau 2.3 de Faltinsen (plaque rugueuse de Schlichting) | frottement de 4 à 5 % trop faible |
+| Plafond de la hauteur effective des voiles, contre la solution exacte de deux plaques alignées | 0,6 % |
 | Savitsky, exemple de Faltinsen et essai en bassin de Shoemaker | 1 % ; 7 % |
 | Foils de Moth en bassin (Beaver et Zseleczky 2009), trois foils en T à 12 nds | traînée à la même portance : −3 à 0 % en moyenne par foil, de −15 à +8 % selon le point ; pente de portance : −1, −1 et +10 % |
 | Les mêmes à 6 pouces de profondeur au lieu de 18 | portance : de −3 à +4 % ; traînée : 0 et +10 % pour les foils avant, +11 et +26 % pour les safrans |
@@ -193,6 +209,7 @@ Méthodes par défaut. Aucun réglage n'a été ajusté pour s'approcher de ces 
 | Catamaran volant inventé, foils sous le vent ou des deux côtés | les six sommes sont nulles ; pas de référence publiée pour ses vitesses |
 | Assiette : coque de Wigley vraiment inclinée de 1° en 3D ; six équations refaites sans le module des repères, trois bateaux | 2 % ; 0,2 % du poids × 1 m |
 | Coque lue en 3D : Wigley (formules exactes) ; Sysser 1 de Delft (calcul exact du cours) | 0,3 % ; surface de flottaison identique, bras de redressement à 1 % |
+| Plan de voilure : les voiles des bateaux livrés, dessinées en DXF puis relues ; voiles creuses en STL | 1 cm ; 1 % |
 
 **Les autres bateaux de la base.** Leur forme de coque, leur quille et leur fardage ne sont pas publiés : ils sont estimés par une seule règle, sans réglage par bateau. L'écart mêle donc celui du VPP et celui de l'estimation ; pour le J/80, l'estimation seule ajoute 5 % ; pour le First 36, moins de 1 %.
 
@@ -204,17 +221,19 @@ Méthodes par défaut. Aucun réglage n'a été ajusté pour s'approcher de ces 
 | Hallberg-Rassy 372 | architecte | 77 | +2 % | −12 % | +14 % |
 | Hanse 315 | ORC | 70 | +3 % | −2 % | +8 % |
 | TP52 | ORC | 63 | −9 % | −17 % | −3 % |
-| Gunboat 66 | ORC | 63 | −4 % | −22 % | +10 % |
+| Gunboat 66 | ORC | 63 | −5 % | −26 % | +9 % |
 | Gunboat 80 | ORC | 65 | −18 % | −34 % | −9 % |
 | DNA F4, sous 10 nds de vent | ORC | 27 | −25 % | −43 % | −15 % |
 | J/99, First 36 SE | mesurées en navigation | 3 | −3 % | −9 % | +3 % |
-| Excess 14, Outremer 45 | mesurées en navigation | 7 | +17 % | +4 % | +26 % |
+| Excess 14, Outremer 45 | mesurées en navigation | 7 | +16 % | −4 % | +26 % |
 
 Le VPP n'a pas de code 0 : c'est ce qui manque au Gunboat 80 entre 60 et 110° du vent. Le DNA F4 et le Figaro 3 sont calculés sans leurs foils, dont les dimensions ne sont pas publiées. Les catamarans mesurés vont moins vite que le calcul, qui suppose la coque au vent à fleur d'eau : un équipage garde une marge. Non testés : trimarans (Astus 22.5, Dragonfly 36, Neel 43), catamaran à foils de Masuyama, J/40 (voiles inconnues), Cyclades 43 (vitesses pas encore numérisées).
 
 L'angle de barre est l'inconnue la moins sûre, car la vraie place de la force des voiles est mal connue. Pour mettre la barre du Gunboat 48 dans l'axe, le calcul placerait la dérive 3 m derrière la vraie.
 
 L'angle de dérive d'un monocoque peut être 1 à 3° trop grand : une autre formule publiée (Delft, d'après Fossati, éq. 7.10) donne 1,6 fois plus de force latérale pour le même angle, et le voilier de 50 pieds de Dewavrin et Souppez, en bassin, 1,6 à 1,8 fois plus. La vitesse n'en dépend presque pas.
+
+**Ce que le VPP ne compte pas.** La fente autour d'une dérive ou d'un foil dans son puits, les embruns, les coups de barre, les coquillages, l'effet des vagues d'une coque sur l'autre, des voiles usées ou mal réglées : pas de formule assez sûre. La coque au vent d'un catamaran est supposée à fleur d'eau : pour garder une marge, baisser la part du redressement utilisée, dans l'onglet Bateau. D'autres freins ne sont comptés que si on les remplit : rugosité, embase, petits fardages (poutre avant, filières, bossoirs, annexe).
 
 **Foils : ce qui n'est pas compté.** L'air aspiré depuis la surface, la cavitation, le sillage du foil avant sur l'arrière, la stabilité du vol et le palpeur qui règle la hauteur. Un Moth de course actuel va plus vite que celui-ci, dont les foils datent de 2009.
 

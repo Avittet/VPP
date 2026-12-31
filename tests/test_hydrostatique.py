@@ -141,3 +141,28 @@ def test_bulbe():
     P = np.stack(np.broadcast_arrays(np.cos(t)[:, None], 0.18 * np.sin(t)[:, None] * np.cos(p), -2.0 + 0.15 * np.sin(t)[:, None] * np.sin(p)), -1)
     r = appendice_3d(nappe(P), "bulbe")
     assert (r["c_haut"], r["b"], r["epaisseur"], r["x"], r["z"]) == pytest.approx((2.0, 0.30, 0.18, 1.0, -2.0), rel=0.01)
+
+
+def coin(cote=1):
+    """Demi-coque à fond plat et muraille verticale : largeur nulle à l'étrave, 1,2 m au tableau ; 12 m de long. cote : -1 pour l'autre moitié."""
+    x, z = np.linspace(0, 12.0, 61), np.linspace(-0.5, 1.0, 40)
+    demi = 0.6 * (1 - x / 12)[:, None] * np.ones_like(z)
+    fond = np.stack(np.broadcast_arrays(x[:, None], demi[:, :1] * np.linspace(0, 1, 9), -0.5), -1)
+    F = np.concatenate([nappe(np.stack(np.broadcast_arrays(x[:, None], demi, z), -1)), nappe(fond)])
+    return F if cote == 1 else F[:, ::-1] * [1, -1, 1]
+
+
+@pytest.mark.parametrize("F", [coin(), coin(-1), coin()[:, ::-1], np.concatenate([coin(), coin(-1)])], ids=["moitié bâbord", "moitié tribord", "normales retournées", "entière"])
+def test_coque_a_fond_plat(F):
+    """Un fond plat n'a pas de point le plus bas : la moitié se reconnaît à ses flancs, tous du même côté. Volume et tableau exacts."""
+    coque = Coque3D(F)
+    m, alertes = coque.mesurer(RHO_EAU * 12 * 0.6 * 0.4)
+    assert (m["T"], m["Bwl"], m["A_tableau"]) == pytest.approx((0.4, 1.2, 0.48), rel=5e-3) and not alertes and len(coque.remarques) == (0 if len(F) > len(coin()) else 1)
+
+
+def test_effet_de_l_assiette_sur_une_coque_de_multicoque():
+    """Wigley, la même d'avant en arrière : piquer ou cabrer change autant ses vagues, donc rien à petite assiette, et elle n'a pas de tableau. Coque en coin : le tableau sort de l'eau de tan(1°) × sa distance au centre de flottaison, L/3."""
+    v = multicoque_3d(Coque3D(demi_wigley(60, 24, 1.2)), RHO_EAU * WIGLEY, 3.0)[0]
+    assert abs(v["k_vagues"]) < 1 and v["k_tableau"] == 0
+    v = multicoque_3d(Coque3D(coin()), RHO_EAU * 12 * 0.6 * 0.5, 3.0)[0]
+    assert v["k_tableau"] == pytest.approx(100 * np.tan(radians(1)) * 12 / 3 / (0.85 * 0.5), rel=0.03)

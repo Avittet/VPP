@@ -96,6 +96,30 @@ INDUITE_ORC = Methode(
     CDi    = CL**2 * S / (pi*h_eff**2)                                                         #    ; coefficient de traînée induite ; éq. 5.35
 """, "le pied des voiles proche du pont ; en ouvrant les voiles, l'étanchéité se perd et la hauteur effective baisse", [("fraction", 0.6, 1, "hauteur du foc / grand-voile"), ("recouvrement", 0, 1.6, "recouvrement du foc")],
     K_HAUTEUR=K_HAUTEUR)
+_CALCUL = "calcul de ligne portante, tests/outils/ligne_portante.py"
+_VIDES = (0, 0.0005, 0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5)
+K_VIDE = Courbe(_VIDES, (1.4142, 1.2534, 1.2184, 1.1874, 1.1573, 1.1184, 1.0776, 1.0452, 1.0002, 0.9611, 0.8922, 0.8301, 0.716, 0.5045),
+                "Hauteur effective la plus grande / hauteur des voiles, selon le vide laissé dessous", _CALCUL, lisse=True)
+Z_VIDE = Courbe(_VIDES, (0.4245, 0.454, 0.4619, 0.4694, 0.4773, 0.4884, 0.5011, 0.512, 0.5281, 0.5429, 0.5708, 0.5974, 0.6489, 0.7498),
+                "Hauteur du centre qui la donne / hauteur des voiles", _CALCUL, lisse=True)
+C_VIDE = Courbe(_VIDES, (44.429, 40.4254, 39.9205, 39.6273, 39.504, 39.6153, 40.1012, 40.7791, 42.1884, 43.8794, 48.0354, 53.2799, 67.9293, 129.8474),
+                "Ce que coûte un centre placé ailleurs", _CALCUL, lisse=True)
+INDUITE_VIDE = Methode(
+    "Hauteur effective de l'ORC, plafonnée par la théorie", "théorie", f"ligne portante de Prandtl (S2) et son reflet dans le pont ; {_CALCUL} ; {ORC}, éq. 5.42 et 5.43",
+    "on cherche la répartition de portance qui coûte le moins de traînée, pour une portance et une hauteur du centre de voilure données. Le pont renvoie l'air comme un miroir ; s'il reste un vide, une partie de l'air passe d'un côté à l'autre des voiles", dict(
+        AWA=_AWA, S=_S, CL=_CL, **_PLAN, z_pied=("m", 1.9, "bas des voiles au-dessus de l'eau"), jour=("m", 0.0, "vide sous les voiles, entre leur pied et ce qui arrête l'air : pont, nacelle ou filet"),
+        z_centre=("m", 7.5, "centre de voilure au-dessus de l'eau, vrillage compris")), """
+    z_pont = z_pied - min(jour, z_pied)                                                  # m ; hauteur de ce qui arrête l'air ; l'eau, si rien d'autre ne le fait
+    H      = h_voiles - z_pont                                                           # m ; hauteur des voiles au-dessus
+    vide   = min(jour, z_pied)/H                                                         #   ; part de cette hauteur laissée vide
+    ecart  = Z_VIDE(vide) - (z_centre - z_pont)/H                                        #   ; de combien le centre de voilure est plus bas que le meilleur
+    h_max  = H * K_VIDE(vide) / sqrt(1 + C_VIDE(vide)*ecart**2)                          # m ; plafond théorique ; 1,41 × H sans vide, moins si le centre est trop bas
+    c_plan = 1.1 + 0.08*(rond - 0.2) + 0.5*(0.31*fraction + 0.075*recouvrement - 0.42)   #   ; forme du plan de voilure, ORC, éq. 5.42
+    h_orc  = c_plan * K_HAUTEUR(AWA) * h_voiles                                          # m ; valeur de l'ORC, qui baisse quand on choque les voiles, éq. 5.43
+    h_eff  = min(h_max, h_orc)                                                           # m ; hauteur effective ; la plus petite des deux
+    CDi    = CL**2 * S / (pi*h_eff**2)                                                   #   ; coefficient de traînée induite ; ORC, éq. 5.35
+""", "toutes les voiles dans un même plan ; pont large. Sans viscosité, la théorie laisse passer trop d'air par un vide de quelques dizaines de centimètres", [("jour/h_voiles", 0, 0.2, "vide / hauteur des voiles"), ("fraction", 0.6, 1, "hauteur du foc / grand-voile")],
+    K_HAUTEUR=K_HAUTEUR, K_VIDE=K_VIDE, Z_VIDE=Z_VIDE, C_VIDE=C_VIDE)
 INDUITE_ORC_SPI = Methode(
     "Hauteur effective de l'ORC, avec spi", "théorie réglée sur des voiliers réels", f"{ORC}, éq. 5.35 et 5.44, p. 52 à 54",
     "traînée induite d'une ligne portante (théorie) ; l'ORC prend comme hauteur effective celle des voiles", dict(S=_S, CL=_CL, h_voiles=_PLAN["h_voiles"]), """
@@ -111,10 +135,10 @@ VRILLAGE_ORC = Methode(
 """, "voiles de près", [("flat", 0.42, 1, "flat")])
 
 TABLE_VOILES = Methode(
-    "Table importée", "fichier importé", "ton fichier CSV", "valeurs d'un autre logiciel, lues à l'AWA du bateau ; en aplatissant, la part de traînée due à la portance varie comme CL²", dict(
-        CL_table=("", 1.3, "portance lue dans la table"), CD_table=("", 0.12, "traînée lue dans la table"), k=("", 0.05, "traînée due à la portance / CL², par les formules de l'ORC"), flat=_FLAT), """
+    "Table importée", "fichier importé", "ton fichier CSV", "valeurs d'un autre logiciel, lues à l'AWA du bateau, voiles creuses ; en aplatissant, la part de traînée due à la portance change comme dans les formules choisies", dict(
+        CL_table=("", 1.3, "portance lue dans la table"), CD_table=("", 0.12, "traînée lue dans la table"), k=("", 0.05, "traînée due à la portance / CL², par les formules"), k_creuses=("", 0.05, "la même, voiles creuses"), flat=_FLAT), """
     CL = flat * CL_table                                       #  ; portance
-    CD = CD_table - k*CL_table**2 * (1 - flat**2)              #  ; traînée
+    CD = CD_table + k*CL**2 - k_creuses*CL_table**2            #  ; traînée
 """)
 
 FORCES_VOILES = Methode(
@@ -187,12 +211,12 @@ class Voiles:
         "portance": Composante((PORTANCE_ORC,), "CL", "AWA", (PROFIL_MINCE,), facultative=False),
         "traînée parasite": Composante((PARASITE_ORC,), "CD0", "AWA"),
         "traînée visqueuse": Composante((VISQUEUSE_ORC,), "CDv", "CL"),
-        "traînée induite": Composante((INDUITE_ORC, INDUITE_ORC_SPI), "CDi", "CL"),
+        "traînée induite": Composante((INDUITE_ORC, INDUITE_VIDE, INDUITE_ORC_SPI), "CDi", "CL"),
         "vrillage": Composante((VRILLAGE_ORC,), "baisse", "flat"),
     }
 
     def __init__(self, placement, contours, donnees):
-        """contours : {S_gv, S_foc ou S_spi : [(x, z), ...]}, amure en premier ; donnees : reglable. Les proportions sont mesurées sur les contours."""
+        """contours : {S_gv, S_foc ou S_spi : [(x, z), ...]}, amure en premier ; donnees : reglable, jour (vide sous les voiles, m). Les proportions sont mesurées sur les contours."""
         self.placement, self.contours, self.table, self.mesures = placement, contours, None, mesurer(contours["S_gv"], contours.get("S_foc"))
         self.donnees = {**donnees, **PROPORTIONS._calcul(**self.mesures)}
         self.parts = {n: (*aire_et_centre(p), p[0]) for n, p in contours.items()}
@@ -219,17 +243,25 @@ class Voiles:
         """Hauteur du bas des voiles, dans leur repère (m)."""
         return min(z for p in self.contours.values() for _, z in p)
 
-    def coefficients(self, AWA, flat, surfaces, haut):
-        """CL, CD et la part de chaque composante. AWA en degrés."""
+    def coefficients(self, AWA, flat, ris=1.0):
+        """Ceux des formules, ou de la table importée. AWA en degrés."""
+        if not self.table:
+            return self.formules(AWA, flat, ris)
+        creuses, r = self.formules(AWA, 1.0, ris), self.formules(AWA, flat, ris)
+        k, k_creuses = ((x["CDv"] + x["CDi"]) / x["CL"] ** 2 if x["CL"] else 0.0 for x in (r, creuses))
+        r.update(TABLE_VOILES(CL_table=self.table[0](AWA), CD_table=self.table[1](AWA), k=k, k_creuses=k_creuses, flat=flat))
+        return r
+
+    def formules(self, AWA, flat, ris):
+        """CL, CD, la part de chaque composante et la hauteur du centre de voilure, que le vrillage baisse. AWA en degrés."""
+        (surfaces, (_, _, z), haut), vrillage = self.plan(ris), self.choix["vrillage"]
+        baisse = vrillage(flat=flat, fraction=self.donnees["fraction"], recouvrement=self.donnees["recouvrement"])["baisse"] * (z - self.bas) if vrillage else 0.0
         r = PORTANCE_ORC(AWA=AWA, **surfaces, reglable=self.donnees["reglable"], flat=flat)
-        connus = dict(self.donnees, **surfaces, **r, AWA=AWA, flat=flat, h_voiles=haut)
+        connus = dict(self.donnees, **surfaces, **r, AWA=AWA, flat=flat, h_voiles=haut, z_pied=self.bas, z_centre=z - baisse)
         for t, sortie in (("traînée parasite", "CD0"), ("traînée visqueuse", "CDv"), ("traînée induite", "CDi")):
             m = self.choix[t]
             r.update(m(**{n: connus[n] for n in m.entrees}) if m else {sortie: 0.0})
-        r["CD"] = r["CD0"] + r["CDv"] + r["CDi"]
-        if self.table:
-            k = (r["CDv"] + r["CDi"]) / r["CL"] ** 2 if r["CL"] else 0.0
-            r.update(TABLE_VOILES(CL_table=self.table[0](AWA), CD_table=self.table[1](AWA), k=k, flat=flat))
+        r.update(CD=r["CD0"] + r["CDv"] + r["CDi"], baisse=baisse, z_centre=z - baisse)
         return r
 
     def efforts(self, e, bateau):
@@ -238,13 +270,11 @@ class Voiles:
         PROPORTIONS(**self.mesures)                                              # pour l'affichage ; déjà calculées à la création
         hauteur = repere.point((x, 0.0, z))[2]
         v = vent_apparent(e, hauteur, e.gite)
-        r = self.coefficients(v["AWA"], e.flat, surfaces, haut)
+        r = self.coefficients(v["AWA"], e.flat, e.ris)
         f = FORCES_VOILES(AWS=v["AWS"], AWA=v["AWA"], S=r["S"], CL=r["CL"], CD=r["CD"], rho=RHO_AIR)
-        vrillage = self.choix["vrillage"]
-        baisse = vrillage(flat=e.flat, fraction=self.donnees["fraction"], recouvrement=self.donnees["recouvrement"])["baisse"] * (z - self.bas) if vrillage else 0.0
-        centre, qS = (x, 0.0, z - baisse), f["q"] * r["S"]
+        centre, qS = (x, 0.0, r["z_centre"]), f["q"] * r["S"]
         trainees = {"traînée, table importée": (f["D"], "N")} if self.table else {f"traînée {t}": (qS * r[c], "N") for t, c in (("parasite", "CD0"), ("visqueuse", "CDv"), ("induite", "CDi"))}
         alertes = [f"Voiles : AWA de {v['AWA']:.0f}°, hors de la table importée."] if self.table and not self.table[0].contient(v["AWA"]) else []
         yield "voiles", [torseur_dans_route(repere, (f["F_avant"], f["F_cote"], 0.0), point=centre)], dict(
-            r, portance=f["L"], trainee=f["D"], AWS=v["AWS"], AWA=v["AWA"], centre=centre, alertes=alertes, connus=dict(self.donnees, **self.mesures, **surfaces, **r, AWA=v["AWA"], flat=e.flat, h_voiles=haut, TWS=e.TWS, z=hauteur),
-            parts={**({"gradient de vent": (v["TWS_z"] / NOEUD, "nds au centre de voilure")} if e.gradient else {}), "portance": (f["L"], "N"), **trainees, **({"vrillage": (-baisse, "m sur le centre de voilure")} if vrillage else {})})
+            r, portance=f["L"], trainee=f["D"], AWS=v["AWS"], AWA=v["AWA"], centre=centre, alertes=alertes, connus=dict(self.donnees, **self.mesures, **surfaces, **r, AWA=v["AWA"], flat=e.flat, h_voiles=haut, z_pied=self.bas, TWS=e.TWS, z=hauteur),
+            parts={**({"gradient de vent": (v["TWS_z"] / NOEUD, "nds au centre de voilure")} if e.gradient else {}), "portance": (f["L"], "N"), **trainees, **({"vrillage": (-r["baisse"], "m sur le centre de voilure")} if self.choix["vrillage"] else {})})

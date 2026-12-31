@@ -16,7 +16,7 @@ def _():
 
     import marimo as mo
 
-    from vpp import affichage, dessins, fiche, hydrostatique
+    from vpp import affichage, dessins, fiche, hydrostatique, plan_voilure
     from vpp.bateau import construire, ordres_de_grandeur
     from vpp.equilibre import resoudre, sorties
     from vpp.reperes import DEG, NOEUD
@@ -25,7 +25,7 @@ def _():
     def fr(v, n=1):
         """Nombre à la française, n décimales."""
         return f"{v:.{n}f}".replace(".", ",").replace("-", "−")
-    return DEG, NOEUD, Path, affichage, construire, dessins, fiche, fr, hydrostatique, lire_csv, mo, ordres_de_grandeur, os, resoudre, sorties, sys
+    return DEG, NOEUD, Path, affichage, construire, dessins, fiche, fr, hydrostatique, lire_csv, mo, ordres_de_grandeur, os, plan_voilure, resoudre, sorties, sys
 
 
 @app.cell(hide_code=True)
@@ -57,12 +57,13 @@ def _(hydrostatique, mo):
     molette_ui = mo.ui.switch(value=True, label="Figures : la molette zoome ; glisser pour se déplacer, double-clic pour la vue entière")
     tables_ui = mo.ui.file(filetypes=[".csv", ".txt"], multiple=True, label="Importer des tables (.csv)")
     tables_actives = mo.ui.switch(label="Le VPP utilise ces tables à la place des formules")
+    plan_ui = mo.ui.file(filetypes=[".dxf", ".stl"], multiple=True, label="Un plan (.dxf), ou un fichier par voile (.stl)")
     stl_coque_ui = mo.ui.file(filetypes=[".stl"], label="Coque seule (.stl)")
     stl_appendice_ui = mo.ui.file(filetypes=[".stl"], label="Appendice seul (.stl)")
     unite_ui = mo.ui.dropdown(["devinée", *hydrostatique.UNITES], value="devinée", label="Unité")
     avant_ui = mo.ui.dropdown(["deviné", *hydrostatique.AVANTS], value="deviné", label="L'avant est vers")
     place_ui = mo.ui.checkbox(label="Prendre aussi sa place : l'origine du fichier est au tableau arrière, dans l'axe, à la flottaison")
-    return TWA_ui, TWS_ui, avant_ui, molette_ui, page_ui, place_ui, stl_appendice_ui, stl_coque_ui, tables_actives, tables_ui, unite_ui, voilure_ui
+    return TWA_ui, TWS_ui, avant_ui, molette_ui, page_ui, place_ui, plan_ui, stl_appendice_ui, stl_coque_ui, tables_actives, tables_ui, unite_ui, voilure_ui
 
 
 @app.cell(hide_code=True)
@@ -217,6 +218,20 @@ def _(avant_ui, hydrostatique, page_ui, stl_appendice_ui, stl_coque_ui, unite_ui
 
 
 @app.cell(hide_code=True)
+def _(avant_ui, fr, mo, page_ui, plan_ui, plan_voilure, unite_ui):
+    # relu seulement quand les fichiers, l'unité ou le sens changent ; les menus disent quel contour est quelle voile
+    plan, erreur_plan, roles_ui = None, "", mo.ui.dictionary({})
+    if page_ui.value == "Voiles" and plan_ui.value:
+        try:
+            plan = plan_voilure.lire([(f.name, f.contents) for f in plan_ui.value], unite_ui.value, avant_ui.value.replace("y", "x"))
+            _choix = {"aucune": None, **{f"n° {k + 1}, {fr(v.aire)} m²": k for k, v in enumerate(plan.voiles)}}
+            roles_ui = mo.ui.dictionary({r: mo.ui.dropdown(_choix, value=next(n for n, k in _choix.items() if k == plan.roles.get(r)), label=nom) for r, nom in plan_voilure.ROLES.items()})
+        except Exception as e:
+            erreur_plan = f"**{plan_ui.value[0].name}** refusé : {e}"
+    return erreur_plan, plan, roles_ui
+
+
+@app.cell(hide_code=True)
 def _(affichage, bateau, donnees, get_memoire, get_ouvert, mo, page_ui, resultat, set_memoire):
     mo.stop(page_ui.value not in affichage.PHRASES)
     page = page_ui.value
@@ -241,7 +256,7 @@ def _(affichage, bateau, onglet_ui, onglets, page, resultat):
 
 
 @app.cell(hide_code=True)
-def _(DEG, affichage, bateau, changer, charger, choisir, dire, donnees, element, fiche, fichier_3d, fr, hydrostatique, mo, ouvert, page, place_ui, resultat, set_ouvert, solide):
+def _(DEG, affichage, bateau, changer, charger, choisir, dire, donnees, element, fiche, fichier_3d, fr, hydrostatique, mo, ouvert, page, place_ui, plan, plan_ui, plan_voilure, resultat, roles_ui, set_ouvert, solide):
     # menus des méthodes et boutons de la page
     menus = affichage.menus(bateau.element(element), lambda c, m: choisir("coques" if page == "Coques" else element, c, m)) if element else {}
     menu_stabilite = affichage.menus(bateau.element("stabilité"), lambda c, m: choisir("stabilité", c, m)) if element and page == "Coques" and not bateau.multicoque else {}
@@ -257,14 +272,20 @@ def _(DEG, affichage, bateau, changer, charger, choisir, dire, donnees, element,
         changer(**_change)
 
     def _mesurer(_):
+        _fichier = " et ".join(f.name for f in plan_ui.value) if page == "Voiles" else fichier_3d
         try:
-            _d, _notes = hydrostatique.remplir_coque(donnees, solide, fichier_3d) if page == "Coques" else hydrostatique.remplir_appendice(donnees, ouvert, solide, fichier_3d, place_ui.value)
+            if page == "Voiles":
+                _d, _notes = plan_voilure.remplir(donnees, plan, roles_ui.value, _fichier, place_ui.value)
+            else:
+                _d, _notes = hydrostatique.remplir_coque(donnees, solide, _fichier) if page == "Coques" else hydrostatique.remplir_appendice(donnees, ouvert, solide, _fichier, place_ui.value)
             charger(_d, *_notes)
         except Exception as e:
-            dire(f"**{fichier_3d}** : {e}")
+            dire(f"**{_fichier}** : {e}")
 
     _croix = lambda feuille: [mo.ui.button(label="✕", tooltip="retirer", on_click=lambda _, i=i: _retirer(feuille, i)) for i in range(len(donnees[feuille]))]
-    if page == "Fardage":
+    if page == "Voiles":
+        mesurer = mo.ui.button(label="Mesurer ces voiles et remplir les cases", kind="success", disabled=plan is None, on_click=_mesurer)
+    elif page == "Fardage":
         ajouts = {n: mo.ui.button(label=f"＋ {n}", kind="success", on_click=lambda _, n=n: _ajouter("fardage", nom=fiche.nom_libre(n, donnees["fardage"]))) for n in fiche.PARTIES}
         retraits = {"fardage": _croix("fardage")}
     elif page == "Coques":
@@ -278,7 +299,7 @@ def _(DEG, affichage, bateau, changer, charger, choisir, dire, donnees, element,
             if resultat:
                 _d = resultat.efforts[_nom][1]
                 _x, _e = bateau.element(_nom), resultat.etat
-                _bilan = " : " + (f"portance {fr(_d['portance'], 0)} N, " if _a["role"] != "bulbe" else "") + f"traînée {_d['trainee']:.0f} N" + (f", calage choisi {fr(_x.calage_choisi(_e) / DEG)}°" if _x.reglage else "")
+                _bilan = " : " + (f"portance {fr(_d['portance'], 0)} N, " if _x.porte else "") + f"traînée {_d['trainee']:.0f} N" + (f", calage choisi {fr(_x.calage_choisi(_e) / DEG)}°" if _x.reglage else "")
             titres.append(mo.ui.button(label=f"{'▾' if _i == ouvert else '▸'} **{_nom}**{_bilan}", full_width=True, on_click=lambda _, i=_i: set_ouvert(-1 if i == ouvert else i)))
 
         def _nouveau(role):
@@ -293,7 +314,7 @@ def _(DEG, affichage, bateau, changer, charger, choisir, dire, donnees, element,
 
 
 @app.cell(hide_code=True)
-def _(affichage, ajouts, avant_ui, bateau, cases, dessins, donnees, element, erreur_3d, essais, exemples, exemples_choisis, fiche, fichier_3d, hydrostatique, menu_stabilite, menus, mesurer, mo, molette_ui, onglet_ui, onglets, ouvert, page, place_ui, resultat, retraits, sens_3d, solide, stl_appendice_ui, stl_coque_ui, tables, tables_actives, tables_ui, titres, unite_ui, voilure_ui):
+def _(affichage, ajouts, avant_ui, bateau, cases, dessins, donnees, element, erreur_3d, erreur_plan, essais, exemples, exemples_choisis, fiche, fichier_3d, hydrostatique, menu_stabilite, menus, mesurer, mo, molette_ui, onglet_ui, onglets, ouvert, page, place_ui, plan, plan_ui, plan_voilure, resultat, retraits, roles_ui, sens_3d, solide, stl_appendice_ui, stl_coque_ui, tables, tables_actives, tables_ui, titres, unite_ui, voilure_ui):
     def _formules():
         _nom, _c = onglets[onglet_ui.value]
         _x = bateau.element(_nom)
@@ -322,18 +343,29 @@ def _(affichage, ajouts, avant_ui, bateau, cases, dessins, donnees, element, err
             _vue = [dessins.silhouette(solide.silhouettes(0.0) if page == "Coques" else hydrostatique.contour_appendice(solide), _titre).html(False)]
         return mo.accordion({"Remplir les cases avec une 3D (.stl)": mo.vstack([mo.md(texte), mo.hstack([fichier_ui, unite_ui, avant_ui], justify="start", gap=1.5, wrap=True), *_vue, *suite, mesurer], gap=0.7)})
 
+    def _import_voiles():
+        _noms = {k: plan_voilure.ROLES[r] for r, k in roles_ui.value.items() if k is not None}
+        _vue = [mo.callout(mo.md(erreur_plan), kind="danger")] if erreur_plan else []
+        if plan:
+            _vue = [dessins.contours_lus(plan.voiles, _noms, f"{', '.join(f.name for f in plan_ui.value)} : unité {plan.unite}, avant vers {plan.avant}").html(False), mo.hstack([mo.md("Quel contour est :"), roles_ui.hstack(gap=1.5, justify="start")], justify="start", align="center", wrap=True)]
+        return mo.accordion({"Remplir les cases avec un plan de voilure (.dxf) ou des voiles en 3D (.stl)": mo.vstack([
+            mo.md("**DXF** : le bateau vu de côté, chaque voile dessinée par un contour fermé. Le mât et la bôme sont écartés. **STL** : un fichier par voile ; les largeurs sont mesurées le long de la toile. "
+                  "Le VPP reconnaît les voiles : vérifie sur le dessin, et corrige avec les menus. Un PDF ou une image ne se lit pas : redessine les contours dans ta CAO, puis exporte un DXF."),
+            mo.hstack([plan_ui, unite_ui, avant_ui], justify="start", gap=1.5, wrap=True), *_vue, place_ui, mesurer], gap=0.7)})
+
     _formulaire = lambda f, **options: affichage.formulaire(f, cases[f], donnees, **options)
     if page == "Voiles":
         _groupes = {c.groupe for c in fiche.CHAMPS["voiles"].values()} - {fiche.FACULTATIFS[voilure_ui.value == "foc"]}      # le foc ou le spi, selon la voilure choisie
-        _corps = [affichage.cote_a_cote(_formulaire("voiles", groupes=_groupes), dessins.dessin_voiles(donnees, voilure_ui.value).html(molette_ui.value)), affichage.voiles_dessinees(donnees, voilure_ui.value),
+        _corps = [_import_voiles(), affichage.cote_a_cote(_formulaire("voiles", groupes=_groupes), dessins.dessin_voiles(donnees, voilure_ui.value).html(molette_ui.value)), affichage.voiles_dessinees(donnees, voilure_ui.value),
                   mo.md(f"<small>Le {'foc' if voilure_ui.value == 'spi' else 'spi'} se remplit en choisissant « grand-voile et {'foc' if voilure_ui.value == 'spi' else 'spi'} » en haut de la page.</small>"), *_efforts()]
     elif page == "Fardage":
         _aire = lambda k: lambda l: l["h"] * l[k] if None not in (l["h"], l[k]) else None
         _corps = [mo.md("Chaque élément est un rectangle vu de face et un autre vu de côté. Coque : franc-bord moyen, largeur (deux coques de face pour un catamaran), longueur ; centre à 0,66 × le franc-bord. Mât, câbles : hauteur, puis largeur ; câbles côte à côte."),
                   affichage.grille("fardage", cases["fardage"], donnees, retraits["fardage"], {"A de face (m²)": _aire("l_face"), "A de côté (m²)": _aire("l_cote")}),
-                  mo.hstack([mo.md("Ajouter :"), *ajouts.values()], justify="start", align="center", gap=0.6, wrap=True), mo.md(f"<small>Cd habituels : {fiche.CHAMPS['fardage']['Cd_face'].origine}. Nacelle : 0,79 de face et 1,05 de côté (ORC Superyacht 2025, § 3.4.4).</small>"), *_efforts()]
+                  mo.hstack([mo.md("Ajouter :"), *ajouts.values()], justify="start", align="center", gap=0.6, wrap=True), mo.md(f"<small>Cd habituels : {fiche.CHAMPS['fardage']['Cd_face'].origine}. Nacelle : 0,79 de face et 1,05 de côté (ORC Superyacht 2025, § 3.4.4). Souvent oubliés, à ajouter avec « autre » : poutre avant, filières et chandeliers, bossoirs, annexe, panneaux, antennes.</small>"), *_efforts()]
     elif page == "Appendices":
-        _corps = [mo.hstack([mo.md("Ajouter un appendice :"), *ajouts.values()], justify="start", align="center", gap=0.6)]
+        _corps = [mo.hstack([mo.md("Ajouter un appendice :"), *ajouts.values()], justify="start", align="center", gap=0.6),
+                  mo.md("<small>« Quille » et « dérive » suivent les mêmes formules : prends le mot qui va à ton bateau. Une quille à bulbe se fait en deux appendices : le voile, puis le bulbe, placé au bas du voile. Leur poids passe par la masse et la hauteur du centre de gravité.</small>")]
         for _i, _titre in enumerate(titres):
             _corps.append(_titre)
             if _i == ouvert:
@@ -343,7 +375,7 @@ def _(affichage, ajouts, avant_ui, bateau, cases, dessins, donnees, element, err
                     *([mo.md("<small>Un foil horizontal est un appendice couché : cant de 90°, son haut au bout sous le vent. Sa portance, son calage et son CL0 sont comptés positifs vers le haut. Pour que le bateau vole : deux foils au calage réglable, l'un devant le centre de gravité, l'autre derrière, et une altitude de vol dans l'onglet Bateau.</small>")] if _l["role"] == "foil" else []),
                     affichage.cote_a_cote(affichage.formulaire("appendices", cases["appendices"][_i], donnees, ligne=_l), dessins.dessin_appendice(_l).html(molette_ui.value)),
                     *([mo.md(f"Surface {affichage.nombre(_g['S'])} m² ; AR = b² / S = {affichage.nombre(_g['AR'])} ; allongement effectif = {affichage.nombre(_l['k_miroir'])} × {affichage.nombre(_g['AR'])} = **{affichage.nombre(_g['AR_eff'])}**.")] if "AR" in _g else []),
-                    _import_3d(stl_appendice_ui, "Exporte l'appendice seul, coupé là où il entre dans la coque, l'axe z du fichier vers le haut. Le VPP mesure ses cordes, son envergure, sa flèche et son épaisseur. Un fichier STEP ne se lit pas encore : passe par un STL.", place_ui),
+                    *([] if _l["role"] == "embase" else [_import_3d(stl_appendice_ui, "Exporte l'appendice seul, coupé là où il entre dans la coque, l'axe z du fichier vers le haut. Le VPP mesure ses cordes, son envergure, sa flèche et son épaisseur. Un fichier STEP ne se lit pas encore : passe par un STL.", place_ui)]),
                     retraits["appendices"], *_efforts()], gap=1))
     else:
         _multi = donnees["bateau"]["type"] == "multicoque"

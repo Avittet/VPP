@@ -8,7 +8,7 @@ from .fiche import PLACE, REELS, ErreurFiche, lire, longueur, manques
 from .hydrostatique import volume_appendices
 from .reperes import DEG, RHO_EAU
 from .tables import Courbe
-from .voiles import Voiles, aire_et_centre, contours
+from .voiles import INDUITE_VIDE, Voiles, aire_et_centre, contours
 
 ORIGINE = (0.0, 0.0, 0.0), 0.0, 0.0, 0.0                 # élément décrit dans le repère du bateau
 
@@ -24,7 +24,7 @@ def monter_appendices(lignes, monocoque=None, vole=False):
     for l in sorted(lignes, key=lambda l: l["role"] == "safran"):
         x, y, z, *angles = (_ou(l[k], 0.0) for k in PLACE)
         reglage = None if l["calage_min"] is None or l["calage_max"] is None else (l["calage_min"] * DEG, l["calage_max"] * DEG)
-        appendices.append(Appendice(l["nom"], ((x, y, z), *(a * DEG for a in angles)), l["role"], monocoque, reglage, vole, **{k: l[k] for k in ("c_haut", "c_bas", "b", "fleche", "epaisseur", "k_miroir", "CL0", "cp_corde", "e", "CD0")}))
+        appendices.append(Appendice(l["nom"], ((x, y, z), *(a * DEG for a in angles)), l["role"], monocoque, reglage, vole, **{k: l[k] for k in ("c_haut", "c_bas", "b", "fleche", "epaisseur", "k_miroir", "CL0", "cp_corde", "e", "CD0", "rugosite", "moyeu", "pales", "helice")}))
     quille = max((a for a in appendices if a.role in ("quille", "dérive", "foil")), key=lambda a: a.d["b"], default=None)
     for a in appendices:
         a.amont = quille if a.role == "safran" else None
@@ -36,7 +36,7 @@ def monter_monocoque(d):
     b, c = d["bateau"], d["coque"]
     forme = {k: c[k] for k in ("Lwl", "Bwl", "Tc", "LCB", "LCF", "Cp", "Cm", "Aw")}
     forme["volume"] = _ou(c["volume"], b["masse"] / RHO_EAU)
-    coque = CoqueMonocoque("coque", ORIGINE, forme, _ou(c["x_avant"], c["Lwl"]), c["S0"], c["I0"], _ou(c["k"], 0.05), _ou(c["A_tableau"], 0.0), _ou(c["GYR"], 0.25), b["masse"], _ou(c["beta"], 10.0), c["B"], c["I_L"], (b["x_G"], b["z_G"]))
+    coque = CoqueMonocoque("coque", ORIGINE, forme, _ou(c["x_avant"], c["Lwl"]), c["S0"], c["I0"], _ou(c["k"], 0.05), _ou(c["A_tableau"], 0.0), _ou(c["GYR"], 0.25), b["masse"], _ou(c["beta"], 10.0), c["B"], c["I_L"], (b["x_G"], b["z_G"]), _ou(c["rugosite"], 0.0))
     points = sorted((l["gite"], l["GZ"]) for l in d["stabilite"])
     courbe = Courbe(*zip(*points), "Bras de redressement", lisse=True) if len(points) > 1 else None
     ecart = 0.0 if None in (c["z_ref"], b["z_G"]) else b["z_G"] - c["z_ref"]
@@ -55,7 +55,7 @@ def monter_multicoque(d):
     T = essai.forme(b["masse"])[0]["T"]                                                                     # tirant d'eau quand une coque porte tout
     gravite = _ou(b["x_G"], essai.forme(b["masse"] / 2)[0]["x_carene"]), _ou(b["z_G"], 0.0)                 # à défaut, au-dessus du centre de carène à l'arrêt
     z_B = _ou(c["z_portance"], -T / 2)
-    coques = [CoqueMulticoque(nom, ((0.0, cote * y, 0.0), 0.0, 0.0, 0.0), c["L"], c["k"], _ou(c["x_etrave"], c["L"]), z_B, charges, vagues, gravite) for nom, cote in (("coque sous le vent", 1), ("coque au vent", -1))]
+    coques = [CoqueMulticoque(nom, ((0.0, cote * y, 0.0), 0.0, 0.0, 0.0), c["L"], c["k"], _ou(c["x_etrave"], c["L"]), z_B, charges, vagues, gravite, _ou(c["rugosite"], 0.0), _ou(c["GYR"], 0.25), c["k_vagues"], c["k_tableau"]) for nom, cote in (("coque sous le vent", 1), ("coque au vent", -1))]
     geometrie = dict(entraxe=b["entraxe"], T=T, z_G=b["z_G"], z_B=z_B) if b["z_G"] is not None and T < b["entraxe"] else None
     calcul = REDRESSEMENT_MULTICOQUE._calcul(**geometrie) if geometrie else dict(bras=b["bras"], gite_vol=0.0)
     return coques, dict(bras=_ou(b["bras"], calcul["bras"]), gite_max=_ou(b["gite_vol"], calcul["gite_vol"]) * DEG, geometrie=geometrie if b["bras"] is None and b["gite_vol"] is None else None)
@@ -66,7 +66,9 @@ def construire(d, voilure="foc"):
     if manque := manques(d, voilure):
         raise ErreurFiche("Il manque : " + " ; ".join(f"{onglet}, {t}" for onglet, textes in manque.items() for t in textes) + ".")
     b, v = d["bateau"], d["voiles"]
-    voiles = Voiles(ORIGINE, contours(v, voilure), dict(reglable=_ou(v["reglable"], 0.0)))
+    voiles = Voiles(ORIGINE, contours(v, voilure), dict(reglable=_ou(v["reglable"], 0.0), jour=_ou(v["jour"], 0.0)))
+    if b["type"] == "multicoque" and voilure == "foc":
+        voiles.choix["traînée induite"] = INDUITE_VIDE                                       # la formule de l'ORC suppose un foc qui touche le pont
     for nom, (_, *reste) in voiles.parts.items():
         if v[nom]:                                                                          # vraie surface donnée
             voiles.parts[nom] = (v[nom], *reste)
@@ -94,7 +96,7 @@ def centre_de_derive(bateau):
     """x (m) du centre de dérive d'un monocoque, méthode de Gerritsma (Fossati 2009, éq. 7.9, p. 159) : point à 43 % du tirant d'eau de chaque aileron, pondéré par surface × pente de portance ;
     le safran ne reçoit que 90 % de la vitesse et la moitié de la dérive."""
     poids = []
-    for a in (x for x in bateau.elements if getattr(x, "role", "bulbe") not in ("bulbe", "foil")):
+    for a in (x for x in bateau.elements if getattr(x, "role", "bulbe") not in ("bulbe", "foil", "embase")):
         c = CENTRE_KEUNING._calcul(profondeur=max(-a.placement[0][2], 0.0), b=a.d["b"], cant=a.placement[1] / DEG, c_haut=a.d["c_haut"], fleche=a.d["fleche"])
         pente = WHICKER_FEHLNER._calcul(incidence=0.0, AR_eff=a.geometrie["AR_eff"], fleche=a.d["fleche"])["pente"]
         poids.append((a.geometrie["S"] * pente * (0.9**2 * 0.5 if a.amont else 1), a.placement[0][0] - c["x_cp"]))

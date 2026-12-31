@@ -35,6 +35,27 @@ def meilleure(bateaux, vent, angle, **options):
     return max(x.etat.vitesse / NOEUD for x in r if x.converge)
 
 
+# ------------------------------------------------------------------------------------------------ chaque frein compte, une seule fois
+def test_chaque_trainee_ajoutee_freine():
+    """Catamaran au près : rugosité, vagues de mer, jonctions, étrave enfoncée et embase ralentissent toutes, chacune à son tour. Rien n'est compté sans avoir été rempli ou choisi."""
+    from vpp import fiche as f
+    neuf = lambda: LIVREES["Gunboat 48"]()
+
+    def vitesse(d, *choix):
+        b = construire(d)
+        for c in choix:
+            b.choisir(*c)
+        return resoudre(b, 16 * NOEUD, 50 * DEG).etat.vitesse
+    depart = vitesse(neuf())
+    rugueux, pique, embase = neuf(), neuf(), neuf()
+    rugueux["coques"]["rugosite"] = 60.0
+    pique["coques"].update(k_vagues=20.0, k_tableau=0.0)
+    embase["appendices"].append(f.ligne_vierge("appendices", nom="embase", role="embase", x=2.0, y=3.0, z=-0.4, c_haut=0.25, b=0.35, epaisseur=0.24, moyeu=0.14))
+    freins = {"rugosité": vitesse(rugueux), "embase": vitesse(embase), "assiette": vitesse(pique), "mer": vitesse(neuf(), ("coques", "vagues de mer", "Résistance ajoutée par la mer, ORC")),
+              "jonction": vitesse(neuf(), *((a["nom"], "jonction avec la coque", "Jonction de deux ailes, Hoerner") for a in neuf()["appendices"]))}
+    assert all(0.9 * depart < v < 0.9999 * depart for v in freins.values()), (depart, freins)
+
+
 # ------------------------------------------------------------------------------------------------ Laser : vitesses mesurées
 @pytest.mark.parametrize("vent, angle, mesure, tolerance", [(12, 42, 5.0, .05), (12, 46.5, 5.45, .05), (12, 50, 5.65, .05), (12, 55, 6.0, .05), (12, 60, 6.3, .06), (9, 42, 4.65, .05), (9, 46.5, 5.0, .05), (9, 50, 5.3, .08)])
 def test_laser_mesure(fiche, vent, angle, mesure, tolerance):
