@@ -49,7 +49,7 @@ def test_laser_lacet(fiche, vent):
     avec, sans = (resoudre(b, vent * NOEUD, 45 * DEG, objectif="pres", impose=i) for i in (None, AXE))
     gain = [r.etat.vitesse * cos(r.etat.TWA) for r in (avec, sans)]
     assert 0.003 < gain[0] / gain[1] - 1 < 0.015
-    assert abs(avec.etat.gite) < 0.1 * DEG if vent <= 9 else 0 <= avec.etat.gite / DEG < 8 or vent > 10
+    assert abs(avec.etat.gite) < 0.1 * DEG if vent <= 9 else -0.1 < avec.etat.gite / DEG < 8 or vent > 10        # nulle à l'arrondi près : son signe change d'un système à l'autre
 
 
 # ------------------------------------------------------------------------------------------------ YD-41 : autre calcul publié

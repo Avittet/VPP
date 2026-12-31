@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
       - name: Fabriquer la page
         run: |
           uvx marimo@0.26.1 export html-wasm app.py -o site --mode run --no-sandbox
@@ -38,4 +40,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
       - run: uvx --with numpy --with scipy --with openpyxl --with marimo==0.26.1 pytest tests
