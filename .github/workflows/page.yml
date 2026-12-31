@@ -1,0 +1,41 @@
+name: Page et contrôles
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  page:
+    name: page
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.mise_en_ligne.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Fabriquer la page
+        run: |
+          uvx marimo@0.26.1 export html-wasm app.py -o site --mode run --no-sandbox
+          rm -f site/CLAUDE.md
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: mise_en_ligne
+        uses: actions/deploy-pages@v5
+
+  controles:
+    name: contrôles
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uvx --with numpy --with scipy --with openpyxl --with marimo==0.26.1 pytest tests

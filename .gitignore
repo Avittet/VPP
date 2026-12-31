@@ -1,0 +1,7 @@
+# reste sur l'ordinateur
+prive/
+
+__pycache__/
+.pytest_cache/
+__marimo__/
+site/

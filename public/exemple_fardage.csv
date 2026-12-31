@@ -1,0 +1,15 @@
+# element = fardage ; x_m = 6 ; z_m = 3 ; source = valeurs inventées, pour montrer le format
+AWA_deg ; CdA_m2
+0 ; 6
+15 ; 6.938
+30 ; 9.5
+45 ; 13
+60 ; 16.5
+75 ; 19.06
+90 ; 20
+105 ; 19.06
+120 ; 16.5
+135 ; 13
+150 ; 9.5
+165 ; 6.938
+180 ; 6
